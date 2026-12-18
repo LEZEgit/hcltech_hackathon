@@ -38,7 +38,7 @@ Code layout: `AGENTS.md`.
 | Embeddings | OpenAI `text-embedding-3-small` (1536 dims) | Cheapest OpenAI embedding model; same key |
 | Vector DB | Qdrant Cloud (AWS us-east-2) | Managed; same region as Neon |
 | Database | Neon Postgres (AWS us-east-2) | Managed, serverless Postgres; also stores agent chat history |
-| Backend hosting | Google Cloud Run (us-east5) | HTTPS URL out of the box, deploys from GitHub on push, scales to zero |
+| Backend hosting | Google Cloud Run (us-east4) | HTTPS URL out of the box, deploys from GitHub on push, scales to zero |
 | Frontend | Next.js on Vercel | Built for Next.js, free, HTTPS, deploys on push |
 | Auth | None (optional shared `X-API-Key`) | Accounts cost time a hackathon can't spare |
 
@@ -64,8 +64,8 @@ Code layout: `AGENTS.md`.
 
 ## 18. Deployment Architecture
 - **Frontend:** Vercel, root directory `frontend/`, redeploys on push to `main`. `NEXT_PUBLIC_API_URL` points to the backend.
-- **Backend:** Cloud Run service in us-east5, built from `backend/Dockerfile` by Cloud Build on push to `main`. Secrets are Cloud Run environment variables, never in git.
-- **Data:** Neon and Qdrant Cloud, both in AWS us-east-2, close to us-east5.
+- **Backend:** Cloud Run service in us-east4 (Virginia), built from `backend/Dockerfile` by Cloud Build on push to `main`. Secrets are Cloud Run environment variables, never in git.
+- **Data:** Neon and Qdrant Cloud, both in AWS us-east-2 (Ohio), a few ms from us-east4.
 - **CORS:** the backend only allows the Vercel production URL (`CORS_ORIGINS`).
 
 ## 19. Current Limitations

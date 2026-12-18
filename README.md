@@ -9,8 +9,8 @@ frontend/   Next.js app that talks to the backend
 
 | | URL |
 |---|---|
-| Web app | `https://<your-app>.vercel.app` |
-| API docs (try every endpoint in the browser) | `https://<cloud-run-service-url>/docs` |
+| Web app | https://hcltech-hackathon-ebon.vercel.app |
+| API docs (try every endpoint in the browser) | https://hcltech-hackathon-git-29830570210.us-east4.run.app/docs |
 
 ### 1. Add documents
 The assistant answers from documents you add. The web app has no upload yet, so use the
@@ -19,11 +19,11 @@ API docs page: open **POST /documents** → **Try it out** → enter a `title` a
 
 From a terminal:
 ```bash
-curl -X POST https://<cloud-run-service-url>/documents \
+curl -X POST https://hcltech-hackathon-git-29830570210.us-east4.run.app/documents \
   -H "Content-Type: application/json" \
   -d '{"title": "Policy", "text": "Refunds are accepted within 30 days..."}'
 
-curl -X POST https://<cloud-run-service-url>/documents/upload -F "file=@notes.md"
+curl -X POST https://hcltech-hackathon-git-29830570210.us-east4.run.app/documents/upload -F "file=@notes.md"
 ```
 Each document is split into chunks and stored for search. **GET /documents** lists what
 has been added; **GET /documents/search?q=...** shows which passages match a query.
@@ -66,5 +66,5 @@ your messages to `POST /chat`.
 
 ## Connecting a deployed frontend to the deployed backend
 
-- Set `NEXT_PUBLIC_API_URL=https://<cloud-run-service-url>` where the frontend is built (e.g. Vercel env vars), then rebuild.
+- Set `NEXT_PUBLIC_API_URL=https://hcltech-hackathon-git-29830570210.us-east4.run.app` where the frontend is built (e.g. Vercel env vars), then rebuild.
 - On the backend (Cloud Run variables), set `CORS_ORIGINS=["https://<your-frontend-domain>"]`.

@@ -60,7 +60,7 @@ It redeploys automatically on every push to `main`.
    - Branch `^main$`, Build type **Dockerfile**, Source location **`/backend/Dockerfile`**
    - Enable the APIs it asks for (Cloud Build, Artifact Registry, Cloud Run).
 3. **Service settings**:
-   - Name `hackathon-backend`, Region **us-east5 (Columbus)**, next to Neon and Qdrant in us-east-2.
+   - Name `hackathon-backend`, Region **us-east4 (Virginia)**, close to Neon and Qdrant in AWS us-east-2 (us-east5, Columbus, is closer if available).
    - Authentication: **Allow public access**
    - Billing: request-based. Scaling: min instances **0**, max **2**.
 4. **Container(s) → Settings**: port **8080**, memory **1 GiB**, CPU **1**, request timeout 300 s.

@@ -36,7 +36,7 @@ why it is built this way, and `ASSUMPTIONS.md` for how the problem statement is 
 - Frontend (from `frontend/`): `npm run dev`, `npm run build`, `npm run lint`
 
 ## Services and deploy
-- Backend: Google Cloud Run (us-east5), built from `backend/Dockerfile` on every push to `main`.
+- Backend: Google Cloud Run (us-east4), built from `backend/Dockerfile` on every push to `main`.
   Its env vars are set in the Cloud Run console, not in the repo.
 - Frontend: Vercel, root directory `frontend`, env var `NEXT_PUBLIC_API_URL`.
 - Neon Postgres and Qdrant Cloud, both in AWS us-east-2. OpenAI: `gpt-5-mini` for chat and
