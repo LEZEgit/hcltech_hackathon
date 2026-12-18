@@ -1,7 +1,8 @@
 # Agent guide
 
 Hackathon prototype, one developer. Favour speed and simple code over abstraction.
-Read this instead of exploring the whole repo.
+Read this instead of exploring the whole repo, and read `DESIGN_DOC.md` for what the product
+is and why it is built this way.
 
 ## Layout
 - `backend/`: FastAPI, Python 3.12 (Docker) / 3.13 (local venv at `backend/.venv`)
@@ -36,6 +37,10 @@ Read this instead of exploring the whole repo.
   `text-embedding-3-small` (1536 dimensions) for embeddings.
 
 ## Rules
+- **Record every major architecture decision in `DESIGN_DOC.md`** (decision log, newest
+  first): a new service or dependency, a data model change, a model or framework switch,
+  a change to how the agent works, a deploy change. Write the date, the decision, why,
+  and what was rejected. Don't go against a logged decision without asking the user first.
 - Never commit, print or paste `.env` or any key. Use `backend/.env.example` for new settings.
 - New embedding model means new vector size: set a new `QDRANT_COLLECTION` too.
 - In routes, turn errors into `HTTPException` (see `routes/chat.py`). An unhandled exception
