@@ -1,5 +1,8 @@
 # Agent guide
 
+> **Small and finished beats ambitious.** Get each feature working end to end, deployed and
+> demoable before starting the next. Propose cutting scope before adding it.
+
 Hackathon prototype, one developer. Favour speed and simple code over abstraction.
 Read this instead of exploring the whole repo, `DESIGN_DOC.md` for what the product is and
 why it is built this way, and `ASSUMPTIONS.md` for how the problem statement is interpreted.
