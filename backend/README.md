@@ -48,30 +48,19 @@ Tests (offline, no keys needed): `pytest`
 
 Or with Docker: `docker compose up --build`
 
-## Deploy to AWS EC2
+## Deploy to AWS EC2 (us-east-2, same region as Neon and Qdrant)
 
-1. **Launch an instance**: Ubuntu 24.04, `t3.small` or larger, 20 GB disk, in the same AWS region as your Neon and Qdrant clusters.
-2. **Security group**: SSH (22) from your IP only; HTTP (80) and HTTPS (443) from anywhere.
-   Without a domain, open 8000 instead of 80/443.
-3. **Elastic IP**: allocate one and associate it with the instance.
-4. **Install Docker** (on the instance):
-   ```bash
-   curl -fsSL https://get.docker.com | sudo sh
-   sudo usermod -aG docker $USER && newgrp docker
-   ```
-5. **Get the code and secrets**:
-   ```bash
-   git clone <your-repo-url> app && cd app/backend
-   cp .env.example .env && nano .env
-   ```
-6. **Start it**:
-   - With a domain (recommended; needed if your frontend is served over HTTPS):
-     point an A record (or a free DuckDNS subdomain) at the Elastic IP, set `DOMAIN` in `.env`, then
-     `docker compose --profile https up -d --build`
-     → `https://<DOMAIN>/docs`
-   - Without a domain: `docker compose up -d --build` → `http://<elastic-ip>:8000/docs`
-7. **Redeploy** after pushing changes:
-   ```bash
-   git pull && docker compose --profile https up -d --build
-   ```
-   Logs: `docker compose logs -f api`
+One-time:
+1. Launch an Ubuntu 24.04 instance (`t3.small`, 20 GB disk) in **us-east-2** with a key pair (`.pem`).
+   Security group: SSH 22 from My IP; HTTP 80 and HTTPS 443 from anywhere.
+2. Allocate an **Elastic IP** and associate it with the instance.
+3. Point a DuckDNS subdomain (duckdns.org) at the Elastic IP.
+4. On the server: `git clone <repo-url> ~/app && bash ~/app/backend/deploy/server-setup.sh`, then log out and back in.
+5. From your PC, copy the secrets: `scp -i key.pem backend/.env ubuntu@<elastic-ip>:~/app/backend/.env`
+6. On the server, edit `~/app/backend/.env`: set `DOMAIN=<you>.duckdns.org` and `CORS_ORIGINS=["https://<your-app>.vercel.app"]`.
+
+Deploy and redeploy (on the server, after pushing changes):
+```bash
+cd ~/app/backend && bash deploy/deploy.sh
+```
+Logs: `docker compose logs -f api`. After editing `.env`, run `deploy.sh` again.
