@@ -9,6 +9,7 @@
 ## 4. Proposed Solution
 
 ## 5. Assumptions
+Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 
 ## 6. Functional Requirements
 

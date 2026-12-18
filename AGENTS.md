@@ -1,8 +1,8 @@
 # Agent guide
 
 Hackathon prototype, one developer. Favour speed and simple code over abstraction.
-Read this instead of exploring the whole repo, and read `DESIGN_DOC.md` for what the product
-is and why it is built this way.
+Read this instead of exploring the whole repo, `DESIGN_DOC.md` for what the product is and
+why it is built this way, and `ASSUMPTIONS.md` for how the problem statement is interpreted.
 
 ## Layout
 - `backend/`: FastAPI, Python 3.12 (Docker) / 3.13 (local venv at `backend/.venv`)
@@ -43,6 +43,10 @@ is and why it is built this way.
   decision affects: at least 12 (choice and why), 13 (what was rejected) and 14 (trade-offs),
   plus 9, 10 or 18 when the architecture, data flow or deployment changes.
   Don't go against a recorded decision without asking the user first.
+- **The problem statement is ambiguous: record assumptions in `ASSUMPTIONS.md`.** When a
+  requirement can be read more than one way, check that file first. If your reading isn't
+  there, add a row (next ID, basis, impact if wrong, status `open`) and tell the user.
+  If the choice changes what gets built, ask before building on it.
 - Never commit, print or paste `.env` or any key. Use `backend/.env.example` for new settings.
 - New embedding model means new vector size: set a new `QDRANT_COLLECTION` too.
 - In routes, turn errors into `HTTPException` (see `routes/chat.py`). An unhandled exception
