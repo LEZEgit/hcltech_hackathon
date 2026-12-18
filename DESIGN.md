@@ -18,6 +18,18 @@ Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 ## 8. MVP Scope
 
 ## 9. System Architecture
+```mermaid
+flowchart LR
+    U[User's browser] --> FE["Next.js frontend<br/>(Vercel)"]
+    FE -- "HTTPS + CORS" --> API["FastAPI backend<br/>(Cloud Run)"]
+    API --> AG["LangGraph agent<br/>+ tools"]
+    AG -- "chat + embeddings" --> OAI[(OpenAI)]
+    AG -- "search_documents" --> QD[(Qdrant<br/>vectors)]
+    API -- "documents" --> QD
+    API -- "document records" --> PG[(Neon Postgres)]
+    AG -- "chat history per thread_id" --> PG
+```
+
 Next.js frontend → FastAPI backend → LangGraph agent with tools (currently `search_documents`).
 - Neon Postgres: document records and LangGraph chat history (per `thread_id`)
 - Qdrant: document chunks as vectors, for semantic search
