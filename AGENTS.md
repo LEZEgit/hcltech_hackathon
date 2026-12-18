@@ -60,6 +60,9 @@ why it is built this way, and `ASSUMPTIONS.md` for how the problem statement is 
   setup (e.g. another framework, database or model), ask the user before switching, then
   record the outcome in `DESIGN_DOC.md`. Ambiguities the kit resolves or raises go in
   `ASSUMPTIONS.md`.
+- **Keep "How to use the system" in `README.md` current.** When a change adds, removes or
+  changes something a user does (a page, button, endpoint, input format, error), update
+  that section in the same change.
 - Never commit, print or paste `.env` or any key. Use `backend/.env.example` for new settings.
 - New embedding model means new vector size: set a new `QDRANT_COLLECTION` too.
 - In routes, turn errors into `HTTPException` (see `routes/chat.py`). An unhandled exception
