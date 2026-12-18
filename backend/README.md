@@ -54,8 +54,8 @@ Cloud Run builds `backend/Dockerfile` from GitHub, runs it, and gives it an HTTP
 It redeploys automatically on every push to `main`.
 
 1. **Project**: console.cloud.google.com → create a project → attach a billing account.
-2. **Cloud Run → Deploy container → Service**, choose
-   **"Continuously deploy from a repository"** → **Set up with Cloud Build**:
+2. **Cloud Run → Connect repository** (same form as "Deploy container" with
+   "Continuously deploy from a repository" selected) → **Set up with Cloud Build**:
    - Provider GitHub → authorize → repository `hcltech_hackathon`
    - Branch `^main$`, Build type **Dockerfile**, Source location **`/backend/Dockerfile`**
    - Enable the APIs it asks for (Cloud Build, Artifact Registry, Cloud Run).
