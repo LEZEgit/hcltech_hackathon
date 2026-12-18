@@ -37,10 +37,12 @@ is and why it is built this way.
   `text-embedding-3-small` (1536 dimensions) for embeddings.
 
 ## Rules
-- **Record every major architecture decision in `DESIGN_DOC.md`** (decision log, newest
-  first): a new service or dependency, a data model change, a model or framework switch,
-  a change to how the agent works, a deploy change. Write the date, the decision, why,
-  and what was rejected. Don't go against a logged decision without asking the user first.
+- **Record every major architecture decision in `DESIGN_DOC.md`**: a new service or
+  dependency, a data model change, a model or framework switch, a change to how the agent
+  works, a deploy change. Keep its 20 headings as they are and update the sections the
+  decision affects: at least 12 (choice and why), 13 (what was rejected) and 14 (trade-offs),
+  plus 9, 10 or 18 when the architecture, data flow or deployment changes.
+  Don't go against a recorded decision without asking the user first.
 - Never commit, print or paste `.env` or any key. Use `backend/.env.example` for new settings.
 - New embedding model means new vector size: set a new `QDRANT_COLLECTION` too.
 - In routes, turn errors into `HTTPException` (see `routes/chat.py`). An unhandled exception
