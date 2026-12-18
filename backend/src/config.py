@@ -21,9 +21,9 @@ class Settings(BaseSettings):
     qdrant_api_key: str | None = None
     qdrant_collection: str = "documents"
 
-    # "fastembed:<model>" runs locally; "fake" is for tests.
-    embedding_model: str = "fastembed:BAAI/bge-small-en-v1.5"
-    embedding_cache_dir: str = ".cache/fastembed"
+    # Any string langchain's init_embeddings accepts. "fake" is for tests.
+    # Changing the model usually changes the vector size: use a new QDRANT_COLLECTION.
+    embedding_model: str = "openai:text-embedding-3-small"
 
     # Any model string langchain's init_chat_model accepts.
     llm_model: str = "openai:gpt-5-mini"

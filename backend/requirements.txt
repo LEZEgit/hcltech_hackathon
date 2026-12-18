@@ -8,9 +8,8 @@ python-multipart
 sqlalchemy
 psycopg[binary,pool]
 
-# Vector DB + embeddings (fastembed runs locally, no API key needed)
+# Vector DB (embeddings come from OpenAI via langchain-openai)
 qdrant-client
-fastembed
 
 # LLM orchestration
 langchain

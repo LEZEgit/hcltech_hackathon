@@ -42,25 +42,57 @@ uvicorn src.main:app --reload
 ```
 
 With an empty `DATABASE_URL` and `QDRANT_URL`, it runs fully locally (SQLite file + in-memory Qdrant).
-The first request that embeds text downloads the fastembed model (~100 MB).
+Embeddings use OpenAI (`text-embedding-3-small`, 1536 dimensions), so OPENAI_API_KEY is needed even for documents.
 
 Tests (offline, no keys needed): `pytest`
 
 Or with Docker: `docker compose up --build`
 
-## Deploy to AWS EC2 (us-east-2, same region as Neon and Qdrant)
+## Deploy to Google Cloud Run (web console)
+
+Cloud Run builds `backend/Dockerfile` from GitHub, runs it, and gives it an HTTPS URL.
+It redeploys automatically on every push to `main`.
+
+1. **Project**: console.cloud.google.com → create a project → attach a billing account.
+2. **Cloud Run → Deploy container → Service**, choose
+   **"Continuously deploy from a repository"** → **Set up with Cloud Build**:
+   - Provider GitHub → authorize → repository `hcltech_hackathon`
+   - Branch `^main$`, Build type **Dockerfile**, Source location **`/backend/Dockerfile`**
+   - Enable the APIs it asks for (Cloud Build, Artifact Registry, Cloud Run).
+3. **Service settings**:
+   - Name `hackathon-backend`, Region **us-east5 (Columbus)**, next to Neon and Qdrant in us-east-2.
+   - Authentication: **Allow public access**
+   - Billing: request-based. Scaling: min instances **0**, max **2**.
+4. **Container(s) → Settings**: port **8080**, memory **1 GiB**, CPU **1**, request timeout 300 s.
+5. **Container(s) → Variables & Secrets**: add these (values from your local `backend/.env`):
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon pooled connection string |
+   | `QDRANT_URL` | Qdrant cluster URL |
+   | `QDRANT_API_KEY` | Qdrant API key |
+   | `QDRANT_COLLECTION` | `deployment-test-openai` |
+   | `OPENAI_API_KEY` | your OpenAI key |
+   | `LLM_MODEL` | `openai:gpt-5-mini` |
+   | `EMBEDDING_MODEL` | `openai:text-embedding-3-small` |
+   | `CORS_ORIGINS` | `["*"]` for now; later `["https://<your-app>.vercel.app"]` |
+
+   For the keys you can choose "Reference a secret" (Secret Manager) instead of plain values.
+6. **Create**. The first build takes ~5 minutes. Then open `<service URL>/health` and `/docs`.
+
+To change a variable later: Cloud Run → service → **Edit & deploy new revision**.
+Logs: Cloud Run → service → **Logs**. For a live demo, set min instances to 1 to avoid
+the ~10 s cold start, and back to 0 afterwards.
+
+## Alternative: a VM (AWS EC2 or GCP Compute Engine)
+
+Uses Docker Compose with Caddy for HTTPS (needs a domain, e.g. DuckDNS).
 
 One-time:
-1. Launch an Ubuntu 24.04 instance (`t3.small`, 20 GB disk) in **us-east-2** with a key pair (`.pem`).
-   Security group: SSH 22 from My IP; HTTP 80 and HTTPS 443 from anywhere.
-2. Allocate an **Elastic IP** and associate it with the instance.
-3. Point a DuckDNS subdomain (duckdns.org) at the Elastic IP.
-4. On the server: `git clone <repo-url> ~/app && bash ~/app/backend/deploy/server-setup.sh`, then log out and back in.
-5. From your PC, copy the secrets: `scp -i key.pem backend/.env ubuntu@<elastic-ip>:~/app/backend/.env`
-6. On the server, edit `~/app/backend/.env`: set `DOMAIN=<you>.duckdns.org` and `CORS_ORIGINS=["https://<your-app>.vercel.app"]`.
+1. Ubuntu 24.04 VM (2 GB RAM, 20 GB disk), static IP, firewall: SSH 22 from your IP, 80 and 443 from anywhere.
+2. Point a DuckDNS subdomain at the static IP.
+3. On the server: `git clone <repo-url> ~/app && bash ~/app/backend/deploy/server-setup.sh`, then log out and back in.
+4. From your PC: `scp -i key.pem backend/.env ubuntu@<ip>:~/app/backend/.env`
+5. On the server, in `~/app/backend/.env`: set `DOMAIN=<you>.duckdns.org` and `CORS_ORIGINS`.
 
-Deploy and redeploy (on the server, after pushing changes):
-```bash
-cd ~/app/backend && bash deploy/deploy.sh
-```
-Logs: `docker compose logs -f api`. After editing `.env`, run `deploy.sh` again.
+Deploy and redeploy: `cd ~/app/backend && bash deploy/deploy.sh`. Logs: `docker compose logs -f api`.

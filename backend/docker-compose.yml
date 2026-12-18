@@ -4,12 +4,8 @@ services:
   api:
     build: .
     env_file: .env
-    environment:
-      - EMBEDDING_CACHE_DIR=/app/.cache/fastembed
     ports:
       - "8000:8000"
-    volumes:
-      - model_cache:/app/.cache
     restart: unless-stopped
     logging:
       options: { max-size: "10m", max-file: "3" }
@@ -33,5 +29,4 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
 volumes:
-  model_cache:
   caddy_data:
