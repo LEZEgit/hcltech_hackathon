@@ -25,6 +25,9 @@ why it is built this way, and `ASSUMPTIONS.md` for how the problem statement is 
   - `scripts/check_connections.py`: checks Neon and Qdrant from `.env`
   - `Dockerfile` listens on `$PORT` (Cloud Run) or 8000. `docker-compose.yml`, `Caddyfile`,
     `deploy/` are only for the alternative VM deploy.
+- `hackathon-starter-kit/`: the organisers' starter kit for the problem statement (code,
+  data, docs). Gitignored, so it is never committed, and search tools that respect
+  `.gitignore` (ripgrep, Grep/Glob) skip it: list and read it by path. See the rule below.
 - `frontend/`: Next.js 16, app router. One page, `app/page.tsx`, calls the backend at
   `NEXT_PUBLIC_API_URL`. Read `frontend/AGENTS.md` first: Next 16 differs from older versions.
 
@@ -50,6 +53,13 @@ why it is built this way, and `ASSUMPTIONS.md` for how the problem statement is 
   requirement can be read more than one way, check that file first. If your reading isn't
   there, add a row (next ID, basis, impact if wrong, status `open`) and tell the user.
   If the choice changes what gets built, ask before building on it.
+- **Starter kit (`hackathon-starter-kit/`) is read-only reference.** Never edit, move or
+  delete it. Read its README first, then take only what the prototype needs: copy or adapt
+  it into `backend/` or `frontend/`, fitting our stack and these rules, and say where each
+  piece came from. Read any script in it before running it. When the kit contradicts our
+  setup (e.g. another framework, database or model), ask the user before switching, then
+  record the outcome in `DESIGN_DOC.md`. Ambiguities the kit resolves or raises go in
+  `ASSUMPTIONS.md`.
 - Never commit, print or paste `.env` or any key. Use `backend/.env.example` for new settings.
 - New embedding model means new vector size: set a new `QDRANT_COLLECTION` too.
 - In routes, turn errors into `HTTPException` (see `routes/chat.py`). An unhandled exception
