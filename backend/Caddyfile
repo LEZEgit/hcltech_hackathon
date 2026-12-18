@@ -1,0 +1,8 @@
+# Caddy gets and renews a Let's Encrypt certificate for $DOMAIN automatically.
+# DOMAIN must point at the EC2 instance's Elastic IP before you start Caddy.
+{$DOMAIN} {
+	reverse_proxy api:8000 {
+		# Send streamed chat output immediately instead of buffering it.
+		flush_interval -1
+	}
+}

@@ -1,0 +1,26 @@
+fastapi
+uvicorn[standard]
+pydantic-settings
+python-dotenv
+python-multipart
+
+# Postgres (Neon) - psycopg 3, required by the LangGraph checkpointer
+sqlalchemy
+psycopg[binary,pool]
+
+# Vector DB + embeddings (fastembed runs locally, no API key needed)
+qdrant-client
+fastembed
+
+# LLM orchestration
+langchain
+langchain-openai
+langchain-anthropic
+langchain-qdrant
+langchain-text-splitters
+langgraph
+langgraph-checkpoint-postgres
+
+# dev
+pytest
+httpx
