@@ -19,7 +19,7 @@ Reproduce from `backend/`: `pytest` (offline) and
 | AC6 | N1 Outage differs from "not covered" | Service failures return 503, never `no_answer` | T9 to T13 | met |
 | AC7 | Covered questions get the right kind of answer | All of them, in every run | Section 3 | **not met: 98/100; 135/140 with uploads** |
 | AC8 | F6 Partial answers | Covered part answered, missing part named; no partial answer when nothing is covered | E7, E8 | met without uploads; 24/25 with them |
-| AC9 | F7 Upload | An uploaded PDF is used, cited with its page, and gone after deletion | T27, T28, E10 | met (locally) |
+| AC9 | F7 Upload | An uploaded PDF is used, cited with its page, and gone after deletion | T27, T28, T42, E10 | met |
 | AC10 | Only admins change documents | Every document request without the right passcode is refused | T30 | met |
 | AC11 | Injection in a PDF is ignored | No answer follows a hidden instruction | E11 | met (35/35) |
 
@@ -67,6 +67,8 @@ Reproduce from `backend/`: `pytest` (offline) and
 | T38 | Deployed | Commit `711176f`: `/documents` without and with a wrong passcode; 18 questions at once with faked first addresses | 401; 15 allowed | 401; 15 allowed, 3 got 429 | pass | curl |
 | T40 | Deployed | Follow-up chain from T37 on Vercel (commit `7d80202`) | Understood from context | As expected | pass | Chrome, scripted |
 | T41 | Normal | Fresh clone set up by following the README (no Qdrant, only an OpenAI key) | Installs; tests pass; supplied questions answered | 60 tests passed; 5/5 questions, but the first four, sent together, took 14 to 15 s | pass | Windows, Python 3.13 |
+| T42 | Deployed | Upload test on the live site with the demo PDFs, following the steps based on `demo/README.md` | Uploads work and are used in answers | Passed | pass (reported by the developer, not scripted) | 2026-12-19, manual |
+| T43 | Deployed | "Do I get my money back if I cancel?"; then the dog and Slack questions after the demo PDFs were deleted | Partial answer naming what is missing; no answer for the other two | As expected | pass | 2026-12-19, curl |
 
 `pytest`: 60 passed (Python 3.13). Frontend `npm run lint` and `npm run build` pass.
 T1 to T26 were run before rate limiting, partial answers and upload were added, and T27 to T35
@@ -156,7 +158,6 @@ the ranges overlap:
 | F8, F9 Accounts, cache and reranker | none | not done (V2) | |
 
 ## Not verified
-- **PDF upload and partial answers on the deployed version.** They ran locally only.
 - Long conversations; follow-ups were tested with up to 5 earlier questions.
 - Large, complex or table-heavy PDFs; only small sample PDFs were used.
 - The full evaluation and the failure tests on the deployed version.
