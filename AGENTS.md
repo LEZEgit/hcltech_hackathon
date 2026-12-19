@@ -27,7 +27,7 @@ Read this instead of exploring the whole repo.
   - `src/vectorstore.py`: Qdrant (in-memory if `QDRANT_URL` is empty) and embeddings. Creates the
     collection if missing; raises if its vector size doesn't match the embedding model.
   - `src/qa/pipeline.py`: retrieve, judge, generate or abstain. `src/qa/llm.py`: prompts and model calls.
-  - `src/routes/ask.py`: `POST /ask`
+  - `src/routes/ask.py`: `POST /ask/stream` (used by the page) and `POST /ask`, over the same pipeline
   - `src/auth.py`: optional `X-API-Key` check, active only if `APP_API_KEY` is set
   - `tests/`: pytest, fully offline (in-memory Qdrant, fake embeddings, replaced LLM calls)
   - `eval/`, `scripts/evaluate.py`: evaluation against the real models. Re-run after any change to
@@ -133,4 +133,5 @@ Read this instead of exploring the whole repo.
 - New embedding model means new vector size: set a new `KB_COLLECTION` too.
 - Never point `KB_COLLECTION` at a collection holding other data (see `knowledge_base.py`).
 - Endpoints and the pipeline are sync (`def`).
-- A service failure must stay a 503, never `no_answer`.
+- A service failure must stay a 503 (or an `error` event when streaming), never `no_answer`.
+- `Draft.passage_ids` must stay before `answer`: citations are checked before any text is streamed.

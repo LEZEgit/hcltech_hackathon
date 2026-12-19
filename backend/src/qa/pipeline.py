@@ -1,6 +1,7 @@
 """The core workflow: retrieve -> judge -> generate, or abstain."""
 
 import logging
+from collections.abc import Iterator
 from typing import Literal
 
 from pydantic import BaseModel
@@ -27,6 +28,25 @@ class Answer(BaseModel):
     citations: list[Citation] = []
 
 
+class Stage(BaseModel):
+    type: Literal["stage"] = "stage"
+    stage: Literal["searching", "checking", "writing"]
+
+
+class Delta(BaseModel):
+    """The next piece of the answer text."""
+
+    type: Literal["delta"] = "delta"
+    text: str
+
+
+class Done(BaseModel):
+    """Always the last event. Its result replaces the text streamed so far."""
+
+    type: Literal["done"] = "done"
+    result: Answer
+
+
 def retrieve(question: str) -> llm.Passages:
     """The most similar chunks, labelled P1, P2, ... There is deliberately no score cut-off:
     similarity shows that a chunk is on topic, not that it answers the question."""
@@ -40,38 +60,53 @@ def _select(passages: llm.Passages, labels: list[str]) -> llm.Passages:
     return {label: doc for label, doc in passages.items() if label in labels}
 
 
-def _abstain(stage: str) -> Answer:
+def _abstain(stage: str) -> Done:
     log.info("no answer: stopped at %s", stage)
-    return Answer(status="no_answer", answer=NO_ANSWER)
+    return Done(result=Answer(status="no_answer", answer=NO_ANSWER))
 
 
-def answer_question(question: str) -> Answer:
-    """Raises if an external service fails: an outage must not look like "not in the docs"."""
+def answer_events(question: str) -> Iterator[Stage | Delta | Done]:
+    """Runs the workflow, reporting progress. No answer text is sent until the judge has
+    approved the evidence and the generator has cited an approved passage.
+
+    Raises if an external service fails: an outage must not look like "not in the docs"."""
+    yield Stage(stage="searching")
     candidates = retrieve(question)
     if not candidates:
-        return _abstain("retrieval")
+        yield _abstain("retrieval")
+        return
 
+    yield Stage(stage="checking")
     verdict = llm.judge_evidence(question, candidates)
     evidence = _select(candidates, verdict.passage_ids)
     if not verdict.sufficient or not evidence:
-        return _abstain("judge")
+        yield _abstain("judge")
+        return
 
-    draft = llm.generate_answer(question, evidence)
-    used = _select(evidence, draft.passage_ids)
-    if not draft.answer.strip() or not used:
-        return _abstain("generator")
+    yield Stage(stage="writing")
+    used: llm.Passages = {}
+    sent = ""
+    for draft in llm.stream_draft(question, evidence):
+        used = _select(evidence, draft.passage_ids)
+        if used and draft.answer.strip() and draft.answer != sent:
+            yield Delta(text=draft.answer.removeprefix(sent))
+            sent = draft.answer
+    if not sent:
+        yield _abstain("generator")
+        return
 
     log.info("answered from %s", sorted({d.metadata["doc_id"] for d in used.values()}))
-    return Answer(
-        status="answered",
-        answer=draft.answer.strip(),
-        # Excerpts come from our own data, never from the model, so a quote can't be made up.
-        citations=[
-            Citation(
-                doc_id=d.metadata["doc_id"],
-                title=d.metadata["title"],
-                excerpt=d.metadata["excerpt"],
-            )
-            for d in used.values()
-        ],
-    )
+    # Excerpts come from our own data, never from the model, so a quote can't be made up.
+    citations = [
+        Citation(
+            doc_id=d.metadata["doc_id"], title=d.metadata["title"], excerpt=d.metadata["excerpt"]
+        )
+        for d in used.values()
+    ]
+    yield Done(result=Answer(status="answered", answer=sent.strip(), citations=citations))
+
+
+def answer_question(question: str) -> Answer:
+    """The same workflow without streaming: only the final result."""
+    *_, done = answer_events(question)
+    return done.result

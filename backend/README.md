@@ -9,7 +9,7 @@ src/
   main.py              app setup, CORS, startup sync, /health
   config.py            all settings, read from the environment or .env
   auth.py              optional X-API-Key check
-  routes/ask.py        POST /ask
+  routes/ask.py        POST /ask and /ask/stream
   qa/pipeline.py       retrieve -> judge -> generate, or abstain
   qa/llm.py            prompts, output schemas, the two model calls
   knowledge_base.py    load, chunk and sync the articles
@@ -22,6 +22,7 @@ scripts/check_connections.py   checks the Qdrant settings
 |---|---|---|
 | GET | `/health` | Liveness, and whether the docs are loaded (no API key needed) |
 | POST | `/ask` | `{"question"}` -> `{"status", "answer", "citations"}` |
+| POST | `/ask/stream` | Same input; one JSON event per line: `stage`, `delta`, then `done` or `error` |
 
 ## Deploy to Google Cloud Run (web console)
 

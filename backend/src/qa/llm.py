@@ -4,11 +4,12 @@ Both return structured output that Pydantic validates. Neither has any tools, so
 injected through a question or an article can at worst change wording, not trigger actions.
 """
 
+from collections.abc import Iterator
 from functools import lru_cache
 
 from langchain.chat_models import init_chat_model
 from langchain_core.documents import Document
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.config import get_settings
 
@@ -60,10 +61,16 @@ class Verdict(BaseModel):
 
 
 class Draft(BaseModel):
-    """An answer based only on the passages."""
+    """An answer based only on the passages.
 
+    The model writes fields in this order. passage_ids must stay first: it lets the pipeline
+    check the citations before it streams any of the answer.
+    """
+
+    model_config = ConfigDict(extra="forbid")  # required by OpenAI's strict schema mode
+
+    passage_ids: list[str] = Field(description="Labels of the passages the answer uses, e.g. P1")
     answer: str = Field(description="The answer, or empty if the passages do not answer it")
-    passage_ids: list[str] = Field(description="Labels of the passages used, e.g. P1")
 
 
 @lru_cache
@@ -79,18 +86,30 @@ def _user_message(question: str, passages: Passages) -> str:
     return f"<question>\n{question}\n</question>\n\n<passages>\n{blocks}\n</passages>"
 
 
-def _call(schema: type[BaseModel], prompt: str, question: str, passages: Passages):
-    result = _model().with_structured_output(schema).invoke(
-        [("system", prompt), ("human", _user_message(question, passages))]
+def judge_evidence(question: str, passages: Passages) -> Verdict:
+    result = _model().with_structured_output(Verdict).invoke(
+        [("system", JUDGE_PROMPT), ("human", _user_message(question, passages))]
     )
-    if not isinstance(result, schema):  # e.g. the model refused
-        raise ValueError(f"Model returned no valid {schema.__name__}")
+    if not isinstance(result, Verdict):  # e.g. the model refused
+        raise ValueError("Model returned no valid Verdict")
     return result
 
 
-def judge_evidence(question: str, passages: Passages) -> Verdict:
-    return _call(Verdict, JUDGE_PROMPT, question, passages)
+def stream_draft(question: str, passages: Passages) -> Iterator[Draft]:
+    """Yields the draft repeatedly as its answer grows; the last one is complete.
 
-
-def generate_answer(question: str, passages: Passages) -> Draft:
-    return _call(Draft, GENERATOR_PROMPT, question, passages)
+    A dict schema is used because LangChain streams partial results only for dicts. Output
+    cut off by the token limit raises, so a truncated answer can't pass as a complete one.
+    """
+    model = _model().with_structured_output(
+        Draft.model_json_schema(), method="json_schema", strict=True
+    )
+    complete = False
+    for partial in model.stream(
+        [("system", GENERATOR_PROMPT), ("human", _user_message(question, passages))]
+    ):
+        if partial and "answer" in partial:  # so passage_ids is finished
+            complete = True
+            yield Draft.model_validate(partial)
+    if not complete:
+        raise ValueError("Model returned no valid Draft")

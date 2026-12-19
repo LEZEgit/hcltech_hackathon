@@ -33,13 +33,14 @@ def fake_llm(monkeypatch):
             calls["judge"] = passages
             return verdict
 
-        def generate(question, passages):
+        def stream(question, passages):
             calls["generator"] = passages
             assert draft is not None, "the generator should not have been called"
-            return draft
+            for end in range(len(draft.answer) + 1):  # one character at a time
+                yield draft.model_copy(update={"answer": draft.answer[:end]})
 
         monkeypatch.setattr(llm, "judge_evidence", judge)
-        monkeypatch.setattr(llm, "generate_answer", generate)
+        monkeypatch.setattr(llm, "stream_draft", stream)
         return calls
 
     return install

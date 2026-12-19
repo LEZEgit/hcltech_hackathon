@@ -62,6 +62,7 @@ The Judge LLM serves as the MVP's relevance and evidence-sufficiency gate. A ded
 - **Citations:** Source attribution improves transparency and enables users to verify the generated answer.
 - **No similarity threshold:** In our evaluation an unanswerable question ("Can I export reports to PDF?") scored 0.635 while an answerable one ("Our card payment failed…") scored 0.419. No cut-off separates them, which is why a judge decides.
 - **RAG for six articles:** All six would fit in one prompt today. Retrieval is chosen because the client expects to add documentation; the cost is a vector database to run.
+- **Streaming without weakening the gate:** Answers appear word by word, but the model must name its sources first, and the backend checks them before sending any text.
 - **MVP-first scope:** Prioritize reliable retrieval, evidence assessment and grounded generation before adding operational and optimization features.
 
 ## 7. Evaluation
@@ -72,7 +73,7 @@ We extended these to 31 questions, adding paraphrases, near-misses (same topic, 
 
 - Supplied questions: 25 of 25 runs correct.
 - Questions the docs don't answer: 75 of 75 runs abstained.
-- Questions the docs do answer: 76 of 80 runs correct. All 4 failures were unnecessary abstentions on one question ("Do I get my money back if I cancel?"), which the docs cover only for annual plans.
+- Questions the docs do answer: 74 of 80 runs correct. All 6 failures were unnecessary abstentions, 5 of them on one question ("Do I get my money back if I cancel?"), which the docs cover only for annual plans.
 
 This is a small set that we wrote ourselves, so it is evidence, not a guarantee. Details, including prompt changes made along the way, are in [`VERIFICATION.md`](VERIFICATION.md); the detailed design is in [`DESIGN.md`](DESIGN.md).
 

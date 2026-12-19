@@ -6,33 +6,82 @@ const API_KEY = process.env.NEXT_PUBLIC_API_KEY;
 // Answers usually take 2-6 s. This leaves room for a cold start (~10 s) and one slow retry.
 const TIMEOUT_MS = 60_000;
 
+const UNREACHABLE = "Couldn't reach the assistant. Please try again in a moment.";
+
 export type Citation = { doc_id: string; title: string; excerpt: string };
 export type Answer = { status: "answered" | "no_answer"; answer: string; citations: Citation[] };
+export type StageName = "searching" | "checking" | "writing";
 
-/** Asks the backend. Throws an Error whose message can be shown to the user. */
-export async function askQuestion(question: string): Promise<Answer> {
+type StreamEvent =
+  | { type: "stage"; stage: StageName }
+  | { type: "delta"; text: string }
+  | { type: "done"; result: Answer }
+  | { type: "error"; message: string };
+
+type Handlers = { onStage: (stage: StageName) => void; onDelta: (text: string) => void };
+
+/**
+ * Asks the backend, reporting progress as it streams, and returns the final answer.
+ * Throws an Error whose message can be shown to the user. `signal` lets the user stop it.
+ */
+export async function askQuestion(
+  question: string,
+  signal: AbortSignal,
+  { onStage, onDelta }: Handlers
+): Promise<Answer> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (API_KEY) headers["X-API-Key"] = API_KEY;
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/ask`, {
+    res = await fetch(`${API_URL}/ask/stream`, {
       method: "POST",
       headers,
       body: JSON.stringify({ question }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
     });
   } catch {
     // Network failure, CORS rejection or timeout: the browser doesn't say which.
-    throw new Error("Couldn't reach the assistant. Please try again in a moment.");
+    throw new Error(UNREACHABLE);
   }
-  if (res.ok) return res.json();
 
-  const body = await res.json().catch(() => null);
-  // "detail" is a string for our own errors, and a list for validation errors.
-  throw new Error(
-    typeof body?.detail === "string"
-      ? body.detail
-      : "That question couldn't be processed. Please reword it and try again."
-  );
+  if (!res.ok || !res.body) {
+    const body = await res.json().catch(() => null);
+    // "detail" is a string for our own errors, and a list for validation errors.
+    throw new Error(
+      typeof body?.detail === "string"
+        ? body.detail
+        : "That question couldn't be processed. Please reword it and try again."
+    );
+  }
+
+  for await (const event of readEvents(res.body)) {
+    if (event.type === "stage") onStage(event.stage);
+    else if (event.type === "delta") onDelta(event.text);
+    else if (event.type === "done") return event.result;
+    else throw new Error(event.message);
+  }
+  // The stream ended without "done": whatever was shown may be incomplete.
+  throw new Error(UNREACHABLE);
+}
+
+/** One JSON event per line. A network chunk can end in the middle of a line or a character. */
+async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read().catch(() => {
+        throw new Error(UNREACHABLE);
+      });
+      if (done) return;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) if (line) yield JSON.parse(line);
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
 }

@@ -18,11 +18,11 @@ with the source shown. If the docs don't cover it, the assistant says
 4. A **generator** model writes the answer from the approved chunks only.
 
 ```
-backend/    FastAPI: POST /ask, GET /health
+backend/    FastAPI: POST /ask, POST /ask/stream, GET /health
   data/       the documentation articles
   src/qa/     the judge, the generator and the workflow
   eval/       evaluation questions and results
-frontend/   Next.js page
+frontend/   Next.js chat page
 ```
 
 ## Run it locally
@@ -58,9 +58,10 @@ pytest                                   # offline tests, no keys needed
 ```
 
 ## How to use the system
-Open the web page, type a question (3 to 500 characters) and press **Ask**, or click an
-example. Open a source to see the passage the answer came from. Ask one thing at a time: each
-question is answered on its own.
+Open the web page, type a question (3 to 500 characters) and press **Enter**, or click an
+example. Shift+Enter adds a line. The page shows what it is doing, then writes the answer out;
+the square button stops it, and **New chat** clears the page. Open a source to see the passage
+the answer came from. Ask one thing at a time: each question is answered on its own.
 
 | You see | Meaning |
 |---|---|
@@ -74,7 +75,8 @@ Or call the API:
 curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" \
   -d '{"question": "How long is a password reset link valid?"}'
 ```
-It returns `status` (`answered` or `no_answer`), `answer` and `citations`.
+It returns `status` (`answered` or `no_answer`), `answer` and `citations`. `POST /ask/stream`
+takes the same input and streams the answer as one JSON event per line.
 
 **To change the documentation,** edit `backend/data/docs.json` and restart or redeploy. Only
 changed passages are embedded again.

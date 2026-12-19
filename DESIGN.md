@@ -21,9 +21,9 @@ The admin waits, and support spends time on answers that already exist. How many
 this covers is unknown; we would ask Elena for ticket data (section 17).
 
 ## 4. Proposed Solution
-A web page with one question box. The backend finds the most similar passages, a judge model
+A chat-style web page. The backend finds the most similar passages, a judge model
 decides whether they are enough, and only then does a second model write a short answer. The
-page shows the answer with the source passages, or "I don't have an answer for that."
+page streams the answer, then shows the source passages, or "I don't have an answer for that."
 
 ## 5. Assumptions
 Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
@@ -44,7 +44,7 @@ Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 | ID | Requirement | How |
 |---|---|---|
 | N1 | An outage is never shown as "not in the docs" | Failures return 503, abstentions return 200 with `no_answer` |
-| N2 | Typical answer in under 10 s | Measured median 2.6 s, maximum 5.3 s (local backend, 155 runs) |
+| N2 | Typical answer in under 10 s, with visible progress | Measured median 2.7 s, maximum 6.8 s (local backend, 155 runs); stages and text are streamed |
 | N3 | No secrets or question text in logs or errors | Only exception types and document IDs are logged |
 | N4 | Small enough for one person to explain and run | One endpoint, no relational database, no agent |
 
@@ -57,7 +57,7 @@ knowledge, and open upload let anyone change the knowledge base.
 ```mermaid
 flowchart LR
     U[Admin's browser] --> FE["Next.js page<br/>(Vercel)"]
-    FE -- "POST /ask" --> API["FastAPI<br/>(Cloud Run)"]
+    FE -- "POST /ask/stream" --> API["FastAPI<br/>(Cloud Run)"]
     API --> P["qa/pipeline.py"]
     P -- "1. similar chunks" --> QD[(Qdrant Cloud)]
     P -- "2. judge, 3. generate" --> OAI[(OpenAI)]
@@ -68,7 +68,7 @@ flowchart LR
 
 | Module | Job |
 |---|---|
-| `routes/ask.py` | HTTP: validate the question, turn failures into a 503 |
+| `routes/ask.py` | HTTP: validate the question, report failures. `/ask/stream` for the page, `/ask` for a single JSON response |
 | `qa/pipeline.py` | The workflow and every decision to abstain |
 | `qa/llm.py` | Prompts, output schemas and the two model calls |
 | `knowledge_base.py` | Load, chunk and sync the articles |
@@ -89,12 +89,17 @@ flowchart TD
     V -- yes --> R["Retrieve the 5 most similar chunks,<br/>labelled P1 to P5"]
     R --> J{"Judge: sufficient,<br/>and which passages?"}
     J -- "no, or no valid label" --> N["I don't have an answer for that"]
-    J -- yes --> G["Generator sees only<br/>the approved passages"]
-    G --> C{"Answer present and cites<br/>an approved passage?"}
+    J -- yes --> G["Generator sees only the approved<br/>passages and writes its citations first"]
+    G --> C{"Cites an approved passage,<br/>and answer not empty?"}
     C -- no --> N
-    C -- yes --> A["Answer + excerpts<br/>copied from our data"]
-    R & J & G -. "service fails" .-> E503[503: temporarily unavailable]
+    C -- yes --> S["Stream the answer text"] --> A["Final answer + excerpts<br/>copied from our data"]
+    R & J & G -. "service fails" .-> E503["temporarily unavailable<br/>(503, or an error event when streaming)"]
 ```
+
+**Streaming.** `/ask/stream` sends one JSON event per line: `stage` (searching, checking,
+writing), `delta` (text), then `done` with the full result, or `error`. If the stream ends
+without `done`, the page replaces the partial text with an error, because half an answer
+without sources could mislead. `/ask` runs the same pipeline and returns only the result.
 
 ## 11. Role of AI
 | Step | AI? | Why |
@@ -102,7 +107,7 @@ flowchart TD
 | Retrieval | Embeddings | "My colleague needs access" must find "Inviting Team Members" |
 | Sufficiency | LLM judge | "Is this passage about exports?" and "does it say PDF works?" are different questions; similarity answers only the first |
 | Answer text | LLM | Short, direct answers that can combine articles (API + SSO → Enterprise) |
-| Validation, citations, abstention message | No, plain code | Must be predictable |
+| Validation, citation check, abstention message | No, plain code | Must be predictable |
 
 Returning raw passages without an LLM was a valid option, but similarity alone can't decide
 when to abstain (section 13).
@@ -129,12 +134,18 @@ when to abstain (section 13).
 - **Keyword search (starter kit):** no API cost, but weak on paraphrases. Its `chunk_text` also
   drops the end of every article: D-02 and D-05 yield no chunks, and the 15-minute expiry,
   10,000-row cap and rate limits are lost.
+- **Streaming the answer as it is written, then checking citations:** the usual approach, but it
+  could show text that then has to be withdrawn.
+- **Typing animation over a finished answer:** simpler, but it only adds delay.
 - **Tool-using agent (template):** could skip the search or answer from general knowledge.
 - **Neon Postgres:** nothing to store without accounts, chat history or uploads.
 
 ## 14. Trade-offs
 - **Strict over helpful:** some answerable questions get no answer (section 19).
 - **Two calls:** more latency and cost per answered question. Abstentions usually cost one call.
+- **Streaming:** most of the wait is before the first word (about 3 to 4 s; the text then takes
+  under 1 s), so the progress messages help more than the streamed text. It costs a second
+  endpoint and a small event format.
 - **No conversation memory:** simpler and each answer is checkable, but no follow-ups.
 - **Articles in the repo:** versioned and reviewable, but an edit needs a deploy.
 - **Sync endpoints:** simple; each waiting question holds a thread.
@@ -168,7 +179,9 @@ Questions are sent to OpenAI, so users shouldn't type personal data.
 | OpenAI slow | 20 s timeout per attempt, one retry |
 | Qdrant down | 503 |
 | Either down at startup | App still starts; `/health` shows `not_ready`; the next question retries the sync |
-| Malformed model output | 503 |
+| Malformed or cut-off model output | 503 |
+| Any failure after streaming has started | `error` event; the page replaces partial text with the message |
+| User presses Stop | The page stops; partial text is marked incomplete |
 | Inconsistent output (no or invented citations) | Abstains |
 | Embedding model changed but not the collection | Sync refuses, logged as `RuntimeError`; questions return 503 |
 | Backend unreachable | Page says it couldn't reach the assistant |
@@ -192,7 +205,8 @@ answer (which also shows gaps in the docs), and user feedback on answers.
 
 ## 19. Current Limitations
 - "Do I get my money back if I cancel?" usually gets no answer, because the docs cover only
-  annual plans.
+  annual plans. "Our card payment failed" is occasionally refused too.
+- The page looks like a chat but doesn't remember earlier questions.
 - Questions with several parts get no answer if any part isn't covered.
 - The evaluation set is small and written by us; fact checks are keyword based.
 - No follow-up questions, no accounts, no rate limiting, English only.
