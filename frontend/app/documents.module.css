@@ -1,0 +1,124 @@
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.content {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.content h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+.content h3 {
+  margin-top: 16px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  border: 1.5px dashed var(--border);
+  border-radius: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.dropzone:hover,
+.dragging {
+  border-color: var(--foreground);
+  background: var(--surface);
+}
+.dropzone:focus-within {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.dropzone input {
+  /* hidden from view but still reachable with the keyboard */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.dropzone svg {
+  width: 32px;
+  height: 32px;
+}
+.dropzone small,
+.muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.success {
+  color: var(--success);
+}
+.error {
+  color: var(--error);
+}
+
+.list {
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.list:empty {
+  display: none;
+}
+.list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row > div {
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  overflow-wrap: anywhere;
+}
+.row button {
+  flex: none;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.row button:hover {
+  background: var(--surface);
+}
+
+.passages {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 0.9rem;
+}
+.passages h4 {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.passages div p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

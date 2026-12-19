@@ -6,8 +6,8 @@ from src.main import app
 from src.qa import pipeline
 from src.qa.llm import Draft, Verdict
 
-YES = Verdict(sufficient=True, passage_ids=["P1"])
-NO_ANSWER = {"status": "no_answer", "answer": "I don't have an answer for that.", "citations": []}
+YES = Verdict(coverage="full", not_covered="", passage_ids=["P1"])
+NO_ANSWER = {"status": "no_answer", "answer": "I don't have an answer for that.", "not_covered": "", "citations": []}
 
 
 def ask(client, question="How do I reset my password?", **kwargs):
@@ -20,13 +20,13 @@ def test_answer_has_citation_from_our_own_text(client, fake_llm):
     assert body["status"] == "answered" and body["answer"] == "Click it."
     passage = calls["judge"]["P1"]
     assert body["citations"] == [
-        {k: passage.metadata[k] for k in ("doc_id", "title", "excerpt")}
+        {k: passage.metadata[k] for k in ("doc_id", "title", "excerpt")} | {"page": None}
     ]
 
 
 def test_generator_only_sees_approved_passages(client, fake_llm):
     calls = fake_llm(
-        Verdict(sufficient=True, passage_ids=["P2"]), Draft(answer="A.", passage_ids=["P2"])
+        Verdict(coverage="full", not_covered="", passage_ids=["P2"]), Draft(answer="A.", passage_ids=["P2"])
     )
     ask(client)
     assert len(calls["judge"]) == 5
@@ -34,7 +34,7 @@ def test_generator_only_sees_approved_passages(client, fake_llm):
 
 
 def test_insufficient_evidence_abstains_without_generating(client, fake_llm):
-    calls = fake_llm(Verdict(sufficient=False, passage_ids=["P1"]))
+    calls = fake_llm(Verdict(coverage="none", not_covered="", passage_ids=["P1"]))
     assert ask(client).json() == NO_ANSWER
     assert "generator" not in calls
 
@@ -42,8 +42,8 @@ def test_insufficient_evidence_abstains_without_generating(client, fake_llm):
 @pytest.mark.parametrize(
     "verdict, draft",
     [
-        (Verdict(sufficient=True, passage_ids=[]), None),
-        (Verdict(sufficient=True, passage_ids=["P99"]), None),  # invented label
+        (Verdict(coverage="full", not_covered="", passage_ids=[]), None),
+        (Verdict(coverage="full", not_covered="", passage_ids=["P99"]), None),  # invented label
         (YES, Draft(answer="Unsupported.", passage_ids=[])),
         (YES, Draft(answer="Unsupported.", passage_ids=["P2"])),  # not approved by the judge
         (YES, Draft(answer="  ", passage_ids=["P1"])),
@@ -93,3 +93,10 @@ def test_failed_startup_sync_recovers_on_first_question(monkeypatch, fake_llm):
         monkeypatch.setattr(kb, "sync_knowledge_base", real_sync)
         assert ask(client).json()["status"] == "answered"
         assert client.get("/health").json()["knowledge_base"] == "ready"
+
+
+def test_partial_answer_names_what_is_missing(client, fake_llm):
+    verdict = Verdict(coverage="partial", passage_ids=["P1"], not_covered="removing members")
+    fake_llm(verdict, Draft(answer="Invite them.", passage_ids=["P1"]))
+    body = ask(client).json()
+    assert (body["status"], body["not_covered"]) == ("partial", "removing members")

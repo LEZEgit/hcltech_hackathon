@@ -5,6 +5,7 @@
   --border: #c9ccd1;
   --surface: #f1f2f4;
   --error: #b91c1c;
+  --success: #15803d;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -15,6 +16,7 @@
     --border: #404040;
     --surface: #262626;
     --error: #f87171;
+    --success: #4ade80;
   }
 }
 

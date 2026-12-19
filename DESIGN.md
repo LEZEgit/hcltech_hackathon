@@ -10,7 +10,7 @@ plainly when the docs don't have one. A made-up answer is worse than no answer.
 ## 2. Target Users
 - **Admins at customer companies**, especially new ones: ask the questions.
 - **Solstice support team** (Elena Torres): benefits from fewer repeat questions.
-- **Knowledge base admin** (V2): will maintain the articles. Today this is a developer.
+- **Knowledge base admin**: adds and removes documents.
 
 ## 3. Existing Workflow and Pain Points
 1. An admin has a question, such as how long a reset link lasts.
@@ -22,7 +22,8 @@ this covers is unknown; we would ask Elena for ticket data (section 17).
 
 ## 4. Proposed Solution
 A chat-style web page. The backend finds the most similar passages, a judge model
-decides whether they are enough, and only then does a second model write a short answer. The
+decides how much of the question they answer, and only then does a second model write a short
+answer. An admin can add PDFs to the knowledge base. The
 page streams the answer, then shows the source passages, or "I don't have an answer for that."
 
 ## 5. Assumptions
@@ -31,39 +32,46 @@ Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 ## 6. Functional Requirements
 | ID | Requirement | Priority | Component |
 |---|---|---|---|
-| F1 | Ask a question in plain English | Must | `frontend/app/page.tsx`, `routes/ask.py` |
+| F1 | Ask a question in plain English | Must | `frontend/app/chat.tsx`, `routes/ask.py` |
 | F2 | Find relevant passages even when the wording differs | Must | `knowledge_base.py`, `vectorstore.py` |
 | F3 | Answer only from the documentation | Must | `qa/llm.py`, `qa/pipeline.py` |
 | F4 | Say "I don't have an answer for that" when the docs don't cover it | Must | judge in `qa/llm.py`, `qa/pipeline.py` |
-| F5 | Show sources so answers can be checked | Should | `qa/pipeline.py`, `page.tsx` |
-| F6 | Add and edit articles in the app | V2 | not built; edit `data/docs.json` |
-| F7 | User accounts and roles | V2 | not built |
-| F8 | Semantic cache, cross-encoder reranker | V2 | not built |
+| F5 | Show sources so answers can be checked | Should | `qa/pipeline.py`, `chat.tsx` |
+| F6 | Answer the covered part of a question and name the rest | Should | `qa/llm.py`, `qa/pipeline.py`, `chat.tsx` |
+| F7 | Admin uploads, inspects and deletes PDFs | Should | `routes/documents.py`, `uploads.py`, `pdf.py`, `documents.tsx` |
+| F8 | Individual accounts and roles | V2 | not built; one shared passcode |
+| F9 | Semantic cache, cross-encoder reranker | V2 | not built |
 
 ## 7. Non-Functional Requirements
 | ID | Requirement | How |
 |---|---|---|
 | N1 | An outage is never shown as "not in the docs" | Failures return 503, abstentions return 200 with `no_answer` |
-| N2 | Typical answer in under 10 s, with visible progress | Measured median 2.7 s, maximum 6.8 s (local backend, 155 runs); stages and text are streamed |
+| N2 | Typical answer in under 10 s, with visible progress | Measured median 2.9 s, maximum 7.6 s (local backend, 185 runs); stages and text are streamed |
 | N3 | No secrets or question text in logs or errors | Only exception types and document IDs are logged |
-| N4 | Small enough for one person to explain and run | One endpoint, no relational database, no agent |
+| N4 | Small enough for one person to explain and run | One workflow, no relational database, no agent |
+| N5 | Limited cost if the public endpoint is abused | Limits per client and in total (`rate_limit.py`) |
 
 ## 8. MVP Scope
-F1 to F5 over the six supplied articles. The template's chat agent, Neon database, chat
+F1 to F5 over the six supplied articles came first. F6 and F7 were added after those were
+deployed and tested. The template's chat agent, Neon database, chat
 history and public document upload were removed: the agent could answer from general
-knowledge, and open upload let anyone change the knowledge base.
+knowledge, and open upload let anyone change the knowledge base. Upload is back, but behind a passcode.
 
 ## 9. System Architecture
 ```mermaid
 flowchart LR
     U[Admin's browser] --> FE["Next.js page<br/>(Vercel)"]
     FE -- "POST /ask/stream" --> API["FastAPI<br/>(Cloud Run)"]
-    API --> P["qa/pipeline.py"]
+    API --> RL["rate limit"] --> P["qa/pipeline.py"]
     P -- "1. similar chunks" --> QD[(Qdrant Cloud)]
     P -- "2. judge, 3. generate" --> OAI[(OpenAI)]
     DOCS["data/docs.json"] -- "synced at startup" --> KB["knowledge_base.py"]
     KB --> QD
     KB -- "embeddings" --> OAI
+    FE -- "PDF + passcode" --> API
+    RL -- "passcode check" --> UP["pdf.py + uploads.py"]
+    UP --> QD
+    UP -- "embeddings" --> OAI
 ```
 
 | Module | Job |
@@ -71,7 +79,10 @@ flowchart LR
 | `routes/ask.py` | HTTP: validate the question, report failures. `/ask/stream` for the page, `/ask` for a single JSON response |
 | `qa/pipeline.py` | The workflow and every decision to abstain |
 | `qa/llm.py` | Prompts, output schemas and the two model calls |
-| `knowledge_base.py` | Load, chunk and sync the articles |
+| `knowledge_base.py` | Load, chunk and sync the built-in articles |
+| `routes/documents.py` | HTTP for document management |
+| `uploads.py`, `pdf.py` | Store and remove uploads; turn a PDF into text within limits |
+| `auth.py`, `rate_limit.py` | Passcode check; calls per minute |
 | `vectorstore.py` | Qdrant and embedding clients |
 
 [`ARCHITECTURE.png`](ARCHITECTURE.png) is the V2 vision, not what is built.
@@ -79,7 +90,11 @@ flowchart LR
 ## 10. End-to-End Data Flow
 **Startup:** load `docs.json` → split into 11 chunks of up to 400 characters at sentence
 boundaries → compare IDs with Qdrant → embed only new chunks, delete stale ones. A chunk's ID
-is derived from its text, so unchanged articles are not embedded again.
+is derived from its text, so unchanged articles are not embedded again. Uploads are marked
+`source: upload`, and this step leaves them alone.
+
+**Upload:** rate limit → passcode → size, type, page and text limits → text of each page → chunks
+with page numbers → Qdrant. If storing fails halfway, the chunks already stored are removed.
 
 **Each question:**
 ```mermaid
@@ -87,12 +102,12 @@ flowchart TD
     Q[Question] --> V{3 to 500 characters?}
     V -- no --> E422[422]
     V -- yes --> R["Retrieve the 5 most similar chunks,<br/>labelled P1 to P5"]
-    R --> J{"Judge: sufficient,<br/>and which passages?"}
-    J -- "no, or no valid label" --> N["I don't have an answer for that"]
-    J -- yes --> G["Generator sees only the approved<br/>passages and writes its citations first"]
+    R --> J{"Judge: all, part or none<br/>covered, by which passages?"}
+    J -- "none, or no valid label" --> N["I don't have an answer for that"]
+    J -- "all or part" --> G["Generator sees only the approved<br/>passages and writes its citations first"]
     G --> C{"Cites an approved passage,<br/>and answer not empty?"}
     C -- no --> N
-    C -- yes --> S["Stream the answer text"] --> A["Final answer + excerpts<br/>copied from our data"]
+    C -- yes --> S["Stream the answer text"] --> A["Final answer + excerpts from our data<br/>+ what is not covered, if partial"]
     R & J & G -. "service fails" .-> E503["temporarily unavailable<br/>(503, or an error event when streaming)"]
 ```
 
@@ -138,10 +153,21 @@ when to abstain (section 13).
   could show text that then has to be withdrawn.
 - **Typing animation over a finished answer:** simpler, but it only adds delay.
 - **Tool-using agent (template):** could skip the search or answer from general knowledge.
-- **Neon Postgres:** nothing to store without accounts, chat history or uploads.
+- **Neon Postgres:** not needed. Uploads fit in Qdrant next to their vectors, and there are no
+  accounts or chat history.
+- **Role dropdown without a passcode:** simplest demo, rejected because the site is public and
+  anyone could have changed the answers.
+- **Blocking PDFs that look like injection:** keyword filters miss rephrased attacks and block
+  innocent text. Showing the admin the extracted text is simpler and more honest.
 
 ## 14. Trade-offs
 - **Strict over helpful:** some answerable questions get no answer (section 19).
+- **Partial answers:** more useful, but the note on what is missing is written by the judge and
+  has no citation, and a user may overlook it.
+- **Uploads live only in Qdrant:** no extra database, but the original PDF isn't kept, so a new
+  embedding model means uploading again.
+- **In-memory rate limit:** no extra service, but each instance counts separately and a restart
+  resets it.
 - **Two calls:** more latency and cost per answered question. Abstentions usually cost one call.
 - **Streaming:** most of the wait is before the first word (about 3 to 4 s; the text then takes
   under 1 s), so the progress messages help more than the streamed text. It costs a second
@@ -156,16 +182,26 @@ when to abstain (section 13).
 | Risk | In place | Production would add |
 |---|---|---|
 | Leaked keys | Env vars only; `.env` is gitignored | Secret Manager, key rotation |
-| Prompt injection | Instructions only in the system prompt; input marked as data; models have no tools; generator sees only approved passages | Larger adversarial test set |
+| Prompt injection | Instructions only in the system prompt; question and passages sent as JSON, so text can't fake the end of a passage; models told to ignore instructions in them; no tools; admin can view all extracted text, including invisible text | Larger adversarial test set; scan uploads and alert |
+| **False facts in an upload** | Only passcode holders can upload; answers name the document and page | Review before publishing; record of who uploaded what |
+| Harmful or huge PDF | 10 MB, 50 pages, 200,000 characters; encrypted and damaged files rejected; file name cleaned; text only, nothing in the PDF is run | Parse in a separate process with time and memory limits |
 | Hallucination | Judge gate; answer must cite an approved passage; excerpts copied from our data | Automated groundedness check on samples |
 | Untrusted model output | Pydantic schema; invented labels dropped; shown as plain text, never as HTML | Same |
 | Bad or huge input | 3 to 500 characters, otherwise 422 | Same |
-| Knowledge base tampering | No write endpoint | Admin role with audit log |
+| Knowledge base tampering | `ADMIN_PASSCODE` checked by the backend on every document request; upload is off if it isn't set; guesses are rate limited; built-in articles can't be deleted | Individual accounts, audit log |
 | Data exposure | The app doesn't store or log questions; errors are generic | Retention agreement with OpenAI; PII detection before any cache |
-| **Cost abuse: `/ask` is public and spends OpenAI credit** | Length limit; optional `APP_API_KEY` | Login, per-user rate limits, spending cap in OpenAI |
+| **Cost abuse: `/ask` is public and spends OpenAI credit** | Length limit; 15 questions a minute per client and 60 in total, per instance; optional `APP_API_KEY` | Login, shared rate-limit store, spending cap in OpenAI |
 
 A citation check proves that a passage was cited, not that every word follows from it. That
 remaining risk is why the excerpt is shown.
+
+**The role dropdown is not a security control.** It only changes what the page shows; the passcode
+check in the backend is the control. The passcode is kept in the page's memory, so a reload asks
+again.
+
+**Known gap:** the Sources section shows the raw passage, so a hidden instruction in a PDF is
+visible to a user who opens that source, even though the answer ignores it. The admin's
+**View text** check is what should catch it before then.
 
 `APP_API_KEY` is weak protection for the web app: the browser has to hold the key, so any
 visitor can read it. CORS limits browsers only, not scripts.
@@ -184,6 +220,9 @@ Questions are sent to OpenAI, so users shouldn't type personal data.
 | User presses Stop | The page stops; partial text is marked incomplete |
 | Inconsistent output (no or invented citations) | Abstains |
 | Embedding model changed but not the collection | Sync refuses, logged as `RuntimeError`; questions return 503 |
+| Too many requests | 429 with the seconds to wait |
+| Unusable PDF (scan, encrypted, damaged, too large) | 400 with the reason |
+| Upload fails halfway | 503; stored chunks are removed |
 | Backend unreachable | Page says it couldn't reach the assistant |
 
 ## 17. Success Metrics and Evaluation
@@ -199,24 +238,25 @@ answer (which also shows gaps in the docs), and user feedback on answers.
 - **Backend:** Cloud Run (us-east4), built from `backend/Dockerfile` on push to `main`. The
   articles are in the image. Env vars are set in the Cloud Run console.
 - **Vectors:** Qdrant Cloud (AWS us-east-2), collection `solstice-docs`. The app owns this
-  collection and deletes anything in it that isn't in `docs.json`.
+  collection and deletes anything in it that is neither in `docs.json` nor uploaded.
 - **Scaling:** the backend keeps no user state, so instances can be added freely. We expect
   OpenAI rate limits to be the first bottleneck (not tested).
 
 ## 19. Current Limitations
-- "Do I get my money back if I cancel?" usually gets no answer, because the docs cover only
-  annual plans. "Our card payment failed" is occasionally refused too.
+- It sometimes labels a complete answer as partial, for example by noting that SSO isn't
+  described for other plans.
 - The page looks like a chat but doesn't remember earlier questions.
-- Questions with several parts get no answer if any part isn't covered.
+- One shared admin passcode: no record of who changed what.
+- False statements in an uploaded PDF are repeated as answers.
+- No scanned PDFs; tables may come out garbled; a document is replaced by deleting it first.
 - The evaluation set is small and written by us; fact checks are keyword based.
-- No follow-up questions, no accounts, no rate limiting, English only.
-- Cost per question hasn't been measured.
+- Rate limits are per instance. English only. Cost per question hasn't been measured.
 - Cold start of about 10 s on Cloud Run when idle.
 
 ## 20. Future Improvements
 In order of value:
-1. Rate limiting and login, before any real launch.
+1. Individual accounts with roles and an audit log, before any real launch.
 2. Record unanswered questions (with consent), so Elena can see what the docs are missing.
-3. Admin document management with roles.
-4. Answer the covered part of a question and name the part that isn't.
+3. Follow-up questions that use the conversation.
+4. Keep the original PDFs, and support Word files and scans.
 5. Reranker and semantic cache, once size or traffic justifies them.

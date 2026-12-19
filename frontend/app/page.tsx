@@ -1,211 +1,79 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { askQuestion, Citation, StageName } from "./api";
+import { useState } from "react";
+import Chat from "./chat";
+import Documents from "./documents";
+import PasscodeDialog from "./passcode-dialog";
 import styles from "./page.module.css";
 
-const MIN_LENGTH = 3; // same limits as the backend
-const MAX_LENGTH = 500;
-const EXAMPLES = [
-  "How do I reset my password?",
-  "What's the maximum number of rows I can export to CSV?",
-  "When are invoices sent?",
-  "How do I set up single sign-on?",
-];
-const STAGE_TEXT: Record<StageName, string> = {
-  searching: "Searching the documentation…",
-  checking: "Checking whether the docs answer this…",
-  writing: "Writing the answer…",
-};
-
-type Turn = {
-  id: number;
-  question: string;
-  state: StageName | "answered" | "no_answer" | "error" | "stopped";
-  text: string;
-  citations: Citation[];
-};
-
-const isPending = (turn?: Turn) => turn !== undefined && turn.state in STAGE_TEXT;
+type Tab = "chat" | "documents";
 
 export default function Home() {
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [input, setInput] = useState("");
-  const nextId = useRef(0);
-  const abort = useRef<AbortController | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const followRef = useRef(true); // false once the user scrolls up to read
+  // Choosing "admin" only changes what is shown. The backend checks the passcode on every
+  // document request, so the dropdown itself protects nothing and doesn't need to.
+  const [passcode, setPasscode] = useState<string | null>(null); // kept in memory only
+  const [role, setRole] = useState<"user" | "admin">("user");
+  const [askingPasscode, setAskingPasscode] = useState(false);
+  const [tab, setTab] = useState<Tab>("chat");
+  const [chatId, setChatId] = useState(0);
 
-  const loading = isPending(turns.at(-1));
-  const canSend = !loading && input.trim().length >= MIN_LENGTH;
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && followRef.current) el.scrollTop = el.scrollHeight;
-  }, [turns]);
-
-  function trackScroll() {
-    const el = scrollRef.current;
-    if (el) followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  }
-
-  async function ask(text: string) {
-    const question = text.trim();
-    if (loading || question.length < MIN_LENGTH) return;
-
-    const id = nextId.current++;
-    const update = (change: (turn: Turn) => Partial<Turn>) =>
-      setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...change(t) } : t)));
-
-    const controller = new AbortController();
-    abort.current = controller;
-    followRef.current = true;
-    setTurns((all) => [...all, { id, question, state: "searching", text: "", citations: [] }]);
-    setInput("");
-    inputRef.current?.focus();
-
-    try {
-      const result = await askQuestion(question, controller.signal, {
-        onStage: (state) => update(() => ({ state })),
-        onDelta: (delta) => update((t) => ({ text: t.text + delta })),
-      });
-      update(() => ({ state: result.status, text: result.answer, citations: result.citations }));
-    } catch (err) {
-      if (controller.signal.aborted) update(() => ({ state: "stopped" }));
-      // Replaces any partial text: half an answer without sources could mislead.
-      else update(() => ({ state: "error", text: err instanceof Error ? err.message : String(err) }));
+  function changeRole(next: string) {
+    if (next === "user") {
+      setRole("user");
+      setTab("chat");
+    } else if (passcode) {
+      setRole("admin");
+    } else {
+      setAskingPasscode(true);
     }
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    ask(input);
-  }
-
-  function onKeyDown(e: KeyboardEvent) {
-    // isComposing: Enter is confirming a character in an input method editor, not sending.
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      ask(input);
-    }
-  }
-
-  function newChat() {
-    abort.current?.abort();
-    setTurns([]);
-    setInput("");
-    inputRef.current?.focus();
+  function unlock(accepted: string) {
+    setPasscode(accepted);
+    setAskingPasscode(false);
+    setRole("admin");
+    setTab("documents");
   }
 
   return (
     <div className={styles.app}>
       <header className={styles.header}>
         <h1>Solstice Help</h1>
-        {turns.length > 0 && (
-          <button type="button" className={styles.newChat} onClick={newChat}>
-            New chat
-          </button>
-        )}
-      </header>
-
-      <main className={styles.scroll} ref={scrollRef} onScroll={trackScroll}>
-        {turns.length === 0 ? (
-          <div className={styles.welcome}>
-            <h2>What would you like to know?</h2>
-            <p>Answers come only from the Solstice documentation, with the source shown.</p>
-            <div className={styles.examples}>
-              {EXAMPLES.map((q) => (
-                <button key={q} type="button" onClick={() => ask(q)}>
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className={styles.thread}>
-            {turns.map((turn) => (
-              <div key={turn.id} className={styles.turn}>
-                <p className={styles.question}>{turn.question}</p>
-                <Reply turn={turn} />
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
-
-      <footer className={styles.footer}>
-        <form className={styles.composer} onSubmit={submit}>
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="Ask a question"
-            aria-label="Your question"
-            rows={1}
-            maxLength={MAX_LENGTH}
-            autoFocus
-          />
-          {loading ? (
-            <button type="button" aria-label="Stop" onClick={() => abort.current?.abort()}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
-              </svg>
+        {role === "admin" && (
+          <nav className={styles.tabs}>
+            <button type="button" aria-current={tab === "chat" ? "page" : undefined} onClick={() => setTab("chat")}>
+              Chat
             </button>
-          ) : (
-            <button type="submit" aria-label="Send" disabled={!canSend}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+            <button type="button" aria-current={tab === "documents" ? "page" : undefined} onClick={() => setTab("documents")}>
+              Upload Documents
+            </button>
+          </nav>
+        )}
+        <div className={styles.controls}>
+          {tab === "chat" && (
+            <button type="button" className={styles.newChat} onClick={() => setChatId(chatId + 1)}>
+              New chat
             </button>
           )}
-        </form>
-        <p>Each question is answered on its own, so include the full details every time.</p>
-      </footer>
-    </div>
-  );
-}
-
-function Reply({ turn }: { turn: Turn }) {
-  const { state, text, citations } = turn;
-
-  if (isPending(turn) && !text) {
-    return (
-      <p className={styles.stage} role="status">
-        {STAGE_TEXT[state as StageName]}
-      </p>
-    );
-  }
-  if (state === "error") {
-    return (
-      <p className={styles.error} role="alert">
-        {text}
-      </p>
-    );
-  }
-  return (
-    <div className={styles.reply} aria-live="polite" aria-busy={isPending(turn)}>
-      {text && <p className={isPending(turn) ? styles.streaming : undefined}>{text}</p>}
-      {state === "stopped" && (
-        <p className={styles.note}>{text ? "Stopped. This answer is incomplete." : "Stopped."}</p>
-      )}
-      {state === "no_answer" && (
-        <p className={styles.note}>
-          Our documentation doesn&apos;t fully cover this. Try rewording it, asking one thing at a
-          time, or contacting support.
-        </p>
-      )}
-      {citations.length > 0 && (
-        <div className={styles.sources}>
-          <h3>Sources</h3>
-          {citations.map((c, i) => (
-            <details key={i}>
-              <summary>{c.title}</summary>
-              <blockquote>{c.excerpt}</blockquote>
-            </details>
-          ))}
+          <select aria-label="Role" value={role} onChange={(e) => changeRole(e.target.value)}>
+            <option value="user">User</option>
+            <option value="admin">Knowledge Base Admin</option>
+          </select>
         </div>
+      </header>
+
+      {/* Hidden rather than removed, so the conversation survives a visit to the other tab. */}
+      <main className={styles.panel} hidden={tab !== "chat"}>
+        <Chat key={chatId} />
+      </main>
+      {tab === "documents" && passcode && (
+        <main className={styles.panel}>
+          <Documents passcode={passcode} />
+        </main>
+      )}
+
+      {askingPasscode && (
+        <PasscodeDialog onAccepted={unlock} onCancel={() => setAskingPasscode(false)} />
       )}
     </div>
   );

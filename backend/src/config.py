@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     # Qdrant. Empty URL = in-memory Qdrant (local dev and tests only).
     qdrant_url: str = ""
     qdrant_api_key: str | None = None
-    # This collection is owned by the app: startup deletes anything in it that is not
-    # in docs_path. Never point it at a collection that holds other data.
+    # This collection is owned by the app: startup deletes anything in it that is neither in
+    # docs_path nor an uploaded document. Never point it at a collection with other data.
     kb_collection: str = "solstice-docs"
 
     # Any string langchain's init_embeddings accepts. "fake" is for tests.
@@ -41,6 +41,14 @@ class Settings(BaseSettings):
 
     # If set, every request except /health must send header X-API-Key with this value.
     app_api_key: str | None = None
+    # Required for uploading and deleting documents. Unset = those endpoints are disabled.
+    admin_passcode: str | None = None
+
+    # Calls per minute, per running instance.
+    ask_limit_per_client: int = 15
+    ask_limit_total: int = 60
+    admin_limit_per_client: int = 30
+
     cors_origins: list[str] = ["*"]
     log_level: str = "INFO"
 

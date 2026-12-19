@@ -8,8 +8,13 @@ const TIMEOUT_MS = 60_000;
 
 const UNREACHABLE = "Couldn't reach the assistant. Please try again in a moment.";
 
-export type Citation = { doc_id: string; title: string; excerpt: string };
-export type Answer = { status: "answered" | "no_answer"; answer: string; citations: Citation[] };
+export type Citation = { doc_id: string; title: string; excerpt: string; page: number | null };
+export type Answer = {
+  status: "answered" | "partial" | "no_answer";
+  answer: string;
+  not_covered: string;
+  citations: Citation[];
+};
 export type StageName = "searching" | "checking" | "writing";
 
 type StreamEvent =
@@ -19,6 +24,12 @@ type StreamEvent =
   | { type: "error"; message: string };
 
 type Handlers = { onStage: (stage: StageName) => void; onDelta: (text: string) => void };
+
+/** The "detail" of an error response. It is a string for our own errors, a list for validation. */
+async function errorDetail(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : fallback;
+}
 
 /**
  * Asks the backend, reporting progress as it streams, and returns the final answer.
@@ -46,12 +57,8 @@ export async function askQuestion(
   }
 
   if (!res.ok || !res.body) {
-    const body = await res.json().catch(() => null);
-    // "detail" is a string for our own errors, and a list for validation errors.
     throw new Error(
-      typeof body?.detail === "string"
-        ? body.detail
-        : "That question couldn't be processed. Please reword it and try again."
+      await errorDetail(res, "That question couldn't be processed. Please reword it and try again.")
     );
   }
 
@@ -84,4 +91,47 @@ async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<Str
   } finally {
     reader.cancel().catch(() => {});
   }
+}
+
+// Document management. The passcode is typed by the admin and checked by the backend on every call.
+
+export type UploadedDocument = { doc_id: string; title: string; pages: number };
+export type Passage = { page: number; text: string };
+
+async function adminRequest(passcode: string, path: string, init?: RequestInit): Promise<Response> {
+  // Header values can't contain every character; the backend would reject these anyway.
+  if (!/^[\x20-\x7e]+$/.test(passcode)) throw new Error("Wrong passcode.");
+  const headers: Record<string, string> = { "X-Admin-Passcode": passcode };
+  if (API_KEY) headers["X-API-Key"] = API_KEY;
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/documents${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error("Couldn't reach the server. Please try again in a moment.");
+  }
+  if (!res.ok) throw new Error(await errorDetail(res, "Something went wrong. Please try again."));
+  return res;
+}
+
+export async function listDocuments(passcode: string): Promise<UploadedDocument[]> {
+  return (await adminRequest(passcode, "")).json();
+}
+
+export async function uploadDocument(passcode: string, file: File): Promise<UploadedDocument> {
+  const body = new FormData();
+  body.append("file", file);
+  return (await adminRequest(passcode, "", { method: "POST", body })).json();
+}
+
+export async function getPassages(passcode: string, docId: string): Promise<Passage[]> {
+  return (await adminRequest(passcode, `/${encodeURIComponent(docId)}`)).json();
+}
+
+export async function deleteDocument(passcode: string, docId: string): Promise<void> {
+  await adminRequest(passcode, `/${encodeURIComponent(docId)}`, { method: "DELETE" });
 }

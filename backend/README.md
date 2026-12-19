@@ -8,11 +8,15 @@ data/docs.json         the documentation articles
 src/
   main.py              app setup, CORS, startup sync, /health
   config.py            all settings, read from the environment or .env
-  auth.py              optional X-API-Key check
+  auth.py              admin passcode, optional X-API-Key check
+  rate_limit.py        calls per minute, per client and in total
   routes/ask.py        POST /ask and /ask/stream
+  routes/documents.py  upload, list, read and delete PDFs (admin)
   qa/pipeline.py       retrieve -> judge -> generate, or abstain
   qa/llm.py            prompts, output schemas, the two model calls
-  knowledge_base.py    load, chunk and sync the articles
+  knowledge_base.py    load, chunk and sync the built-in articles
+  uploads.py           store, list and delete uploaded documents
+  pdf.py               PDF to text, with limits
   vectorstore.py       Qdrant and embedding clients
 scripts/evaluate.py    runs eval/questions.json against the real models
 scripts/check_connections.py   checks the Qdrant settings
@@ -21,8 +25,10 @@ scripts/check_connections.py   checks the Qdrant settings
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/health` | Liveness, and whether the docs are loaded (no API key needed) |
-| POST | `/ask` | `{"question"}` -> `{"status", "answer", "citations"}` |
+| POST | `/ask` | `{"question"}` -> `{"status", "answer", "not_covered", "citations"}` |
 | POST | `/ask/stream` | Same input; one JSON event per line: `stage`, `delta`, then `done` or `error` |
+| GET, POST | `/documents` | List documents; upload a PDF (form field `file`). Needs `X-Admin-Passcode` |
+| GET, DELETE | `/documents/{doc_id}` | Read the extracted text; delete. Needs `X-Admin-Passcode` |
 
 ## Deploy to Google Cloud Run (web console)
 
@@ -47,6 +53,7 @@ It redeploys automatically on every push to `main`.
    | `QDRANT_URL` | Qdrant cluster URL |
    | `QDRANT_API_KEY` | Qdrant API key |
    | `OPENAI_API_KEY` | your OpenAI key |
+   | `ADMIN_PASSCODE` | a long random value; without it, document upload is off |
    | `LLM_MODEL` | `openai:gpt-6-luna` |
    | `EMBEDDING_MODEL` | `openai:text-embedding-3-small` |
    | `CORS_ORIGINS` | `["*"]` for now; later `["https://<your-app>.vercel.app"]` |

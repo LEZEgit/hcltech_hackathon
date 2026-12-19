@@ -20,11 +20,13 @@ class Citation(BaseModel):
     doc_id: str
     title: str
     excerpt: str
+    page: int | None = None  # only uploaded PDFs have pages
 
 
 class Answer(BaseModel):
-    status: Literal["answered", "no_answer"]
+    status: Literal["answered", "partial", "no_answer"]
     answer: str
+    not_covered: str = ""  # for "partial": the part of the question the docs don't answer
     citations: list[Citation] = []
 
 
@@ -79,7 +81,7 @@ def answer_events(question: str) -> Iterator[Stage | Delta | Done]:
     yield Stage(stage="checking")
     verdict = llm.judge_evidence(question, candidates)
     evidence = _select(candidates, verdict.passage_ids)
-    if not verdict.sufficient or not evidence:
+    if verdict.coverage == "none" or not evidence:
         yield _abstain("judge")
         return
 
@@ -99,11 +101,22 @@ def answer_events(question: str) -> Iterator[Stage | Delta | Done]:
     # Excerpts come from our own data, never from the model, so a quote can't be made up.
     citations = [
         Citation(
-            doc_id=d.metadata["doc_id"], title=d.metadata["title"], excerpt=d.metadata["excerpt"]
+            doc_id=d.metadata["doc_id"],
+            title=d.metadata["title"],
+            excerpt=d.metadata["excerpt"],
+            page=d.metadata.get("page"),
         )
         for d in used.values()
     ]
-    yield Done(result=Answer(status="answered", answer=sent.strip(), citations=citations))
+    partial = verdict.coverage == "partial"
+    yield Done(
+        result=Answer(
+            status="partial" if partial else "answered",
+            answer=sent.strip(),
+            not_covered=verdict.not_covered.strip() if partial else "",
+            citations=citations,
+        )
+    )
 
 
 def answer_question(question: str) -> Answer:

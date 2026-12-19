@@ -4,6 +4,10 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 python-dotenv==1.2.4
 
+# PDF upload
+pypdf==7.4.1
+python-multipart==0.0.36
+
 # Vector DB
 qdrant-client==1.15.1
 

@@ -7,6 +7,7 @@ os.environ.update(
     KB_COLLECTION="test-docs",
     EMBEDDING_MODEL="fake",
     APP_API_KEY="test-key",
+    ADMIN_PASSCODE="test-passcode",
     CORS_ORIGINS='["http://localhost:3000"]',
 )
 
@@ -15,6 +16,12 @@ from fastapi.testclient import TestClient
 
 from src.main import app  # noqa: E402
 from src.qa import llm  # noqa: E402
+from src.rate_limit import limiter  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    limiter.reset()
 
 
 @pytest.fixture

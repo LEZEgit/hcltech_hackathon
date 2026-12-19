@@ -23,19 +23,23 @@ Read this instead of exploring the whole repo.
   - `src/config.py`: all settings from env / `.env` (pydantic-settings). `load_dotenv()` also exports
     `.env` to `os.environ` so the OpenAI SDK finds `OPENAI_API_KEY`.
   - `src/knowledge_base.py`: chunks the articles and syncs them to Qdrant. Chunk IDs come from the
-    content. It **deletes** anything else in `KB_COLLECTION`.
+    content. It **deletes** anything else in `KB_COLLECTION` except uploads.
   - `src/vectorstore.py`: Qdrant (in-memory if `QDRANT_URL` is empty) and embeddings. Creates the
     collection if missing; raises if its vector size doesn't match the embedding model.
   - `src/qa/pipeline.py`: retrieve, judge, generate or abstain. `src/qa/llm.py`: prompts and model calls.
   - `src/routes/ask.py`: `POST /ask/stream` (used by the page) and `POST /ask`, over the same pipeline
-  - `src/auth.py`: optional `X-API-Key` check, active only if `APP_API_KEY` is set
+  - `src/uploads.py`: admin documents, stored only as Qdrant chunks with `source: upload`.
+    `src/pdf.py`: PDF to text. `src/routes/documents.py`: the endpoints.
+  - `src/rate_limit.py`: in-memory limits per client and in total
+  - `src/auth.py`: `X-Admin-Passcode` (off unless `ADMIN_PASSCODE` is set) and optional `X-API-Key`
   - `tests/`: pytest, fully offline (in-memory Qdrant, fake embeddings, replaced LLM calls)
   - `eval/`, `scripts/evaluate.py`: evaluation against the real models. Re-run after any change to
     prompts, model, chunking or retrieval, and update `VERIFICATION.md`.
   - `scripts/check_connections.py`: checks Qdrant from `.env`
   - `Dockerfile` listens on `$PORT` (Cloud Run) or 8000. `docker-compose.yml`, `Caddyfile`,
     `deploy/` are only for the alternative VM deploy.
-- `frontend/`: Next.js 16, app router. One page, `app/page.tsx`; `app/api.ts` calls the backend at
+- `frontend/`: Next.js 16, app router. One page: `app/page.tsx` (header, role, tabs), `chat.tsx`, `documents.tsx`,
+  `passcode-dialog.tsx`; `app/api.ts` calls the backend at
   `NEXT_PUBLIC_API_URL`. Read `frontend/AGENTS.md` first: Next 16 differs from older versions.
 - `starter-kit/`: the organisers' starter kit (code, data, docs). Gitignored, so it
   is never committed, and search tools that respect `.gitignore` (ripgrep, Grep/Glob) skip
@@ -132,6 +136,8 @@ Read this instead of exploring the whole repo.
 ## Repo specifics
 - New embedding model means new vector size: set a new `KB_COLLECTION` too.
 - Never point `KB_COLLECTION` at a collection holding other data (see `knowledge_base.py`).
+- Filtering Qdrant on a new payload field: add it to the index list in `vectorstore.py`.
+- The role dropdown protects nothing. Every document endpoint must keep `require_admin`.
 - Endpoints and the pipeline are sync (`def`).
 - A service failure must stay a 503 (or an `error` event when streaming), never `no_answer`.
 - `Draft.passage_ids` must stay before `answer`: citations are checked before any text is streamed.

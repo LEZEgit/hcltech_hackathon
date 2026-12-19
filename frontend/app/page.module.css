@@ -6,17 +6,11 @@
   line-height: 1.6;
 }
 
-.app button {
-  font-family: inherit;
-  font-size: 1rem;
-  color: inherit;
-  cursor: pointer;
-}
-
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px 24px;
   min-height: 56px;
   padding: 8px 16px;
 }
@@ -24,192 +18,123 @@
   font-size: 1rem;
   font-weight: 600;
 }
-.header .newChat {
+.controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.controls button,
+.controls select {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
   font-size: 0.9rem;
-  padding: 4px 12px;
+  cursor: pointer;
+}
+.controls .newChat:hover {
+  background: var(--surface);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+.tabs button {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.tabs button[aria-current] {
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.panel[hidden] {
+  display: none;
+}
+
+.dialog {
+  width: min(400px, calc(100vw - 32px));
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--background);
+  color: inherit;
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dialog h2 {
+  font-size: 1.1rem;
+}
+.dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+.dialog input {
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: transparent;
+  color: inherit;
+  font: inherit;
 }
-
-.scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.welcome {
-  min-height: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 24px 16px;
+.dialogActions {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 8px;
-  text-align: center;
 }
-.welcome h2 {
-  font-size: 1.75rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.welcome p {
-  color: var(--muted);
-}
-.examples {
-  margin-top: 24px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 8px;
-  width: 100%;
-}
-.welcome .examples button {
-  padding: 12px 16px;
+.dialogActions button {
+  padding: 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: transparent;
-  text-align: left;
-  font-size: 0.95rem;
-}
-.examples button:hover,
-.newChat:hover {
-  background: var(--surface);
-}
-
-.thread {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 16px 16px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-.turn {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  overflow-wrap: anywhere;
-}
-.question {
-  align-self: flex-end;
-  max-width: 80%;
-  padding: 10px 16px;
-  border-radius: 20px;
-  background: var(--surface);
-  white-space: pre-wrap;
-}
-
-.reply {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  white-space: pre-wrap;
-}
-.streaming::after {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 1em;
-  margin-left: 4px;
-  vertical-align: text-bottom;
-  border-radius: 2px;
-  background: var(--foreground);
-}
-.stage {
-  color: var(--muted);
-  animation: pulse 1.6s ease-in-out infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.5;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stage {
-    animation: none;
-  }
-}
-.note {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-.error {
-  color: var(--error);
-}
-
-.sources {
-  font-size: 0.9rem;
-  white-space: normal;
-}
-.sources h3 {
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--muted);
-}
-.sources summary {
-  padding: 4px 0;
-  cursor: pointer;
-}
-.sources blockquote {
-  padding: 4px 0 8px 16px;
-  color: var(--muted);
-}
-
-.footer {
-  width: 100%;
-  max-width: 752px;
-  margin: 0 auto;
-  padding: 0 16px 12px;
-}
-.footer > p {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 0.8rem;
-  text-align: center;
-}
-.composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 8px 8px 8px 20px;
-  border: 1px solid var(--border);
-  border-radius: 28px;
-}
-.composer:focus-within {
-  border-color: var(--muted);
-}
-.composer textarea {
-  flex: 1;
-  min-width: 0;
-  max-height: 160px;
-  padding: 8px 0;
-  border: 0;
-  outline: 0;
-  resize: none;
-  field-sizing: content; /* grows with the text; stays one scrolling row where unsupported */
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
-  line-height: 24px;
+  cursor: pointer;
 }
-.composer button {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
+.dialogActions .primary {
+  border-color: var(--foreground);
   background: var(--foreground);
   color: var(--background);
 }
-.composer button:disabled {
-  opacity: 0.3;
+.dialogActions .primary:disabled {
+  opacity: 0.4;
   cursor: default;
 }
-.composer svg {
-  width: 22px;
-  height: 22px;
+.error {
+  color: var(--error);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 560px) {
+  .tabs {
+    order: 1;
+    width: 100%;
+  }
 }

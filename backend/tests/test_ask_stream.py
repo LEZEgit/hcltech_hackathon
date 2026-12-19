@@ -5,7 +5,7 @@ import pytest
 from src.qa import llm
 from src.qa.llm import Draft, Verdict
 
-YES = Verdict(sufficient=True, passage_ids=["P1"])
+YES = Verdict(coverage="full", not_covered="", passage_ids=["P1"])
 
 
 def stream(client, question="How do I reset my password?"):
@@ -28,7 +28,7 @@ def test_streams_stages_then_text_then_result(client, fake_llm):
 @pytest.mark.parametrize(
     "verdict, draft",
     [
-        (Verdict(sufficient=False, passage_ids=[]), None),
+        (Verdict(coverage="none", not_covered="", passage_ids=[]), None),
         (YES, Draft(passage_ids=[], answer="Unsupported.")),
         (YES, Draft(passage_ids=["P2"], answer="Unsupported.")),
     ],

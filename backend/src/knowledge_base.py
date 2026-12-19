@@ -1,4 +1,7 @@
-"""Loads the documentation articles and keeps the Qdrant collection in step with them."""
+"""Loads the built-in articles and keeps their chunks in Qdrant in step with the file.
+
+Documents uploaded by the admin are in the same collection, marked with SOURCE_UPLOAD, and
+are left alone here. See uploads.py."""
 
 import json
 import logging
@@ -16,12 +19,16 @@ from src.vectorstore import get_vectorstore
 
 log = logging.getLogger(__name__)
 
-# Splits at paragraph, then sentence, then word boundaries. 400 characters is two to four
+SOURCE_BUILT_IN = "built_in"
+SOURCE_UPLOAD = "upload"
+
+# Splits at paragraph, sentence, line, then word boundaries. Sentences come before lines because
+# PDF text has a line break wherever the page wrapped. 400 characters is two to four
 # sentences: small enough for a precise citation, large enough to keep a fact in context.
 splitter = RecursiveCharacterTextSplitter(
     chunk_size=400,
     chunk_overlap=100,
-    separators=["\n\n", "\n", ". ", " ", ""],
+    separators=["\n\n", ".\n", ". ", "\n", " ", ""],
     keep_separator="end",
 )
 
@@ -45,7 +52,12 @@ def chunk_article(article: Article) -> list[Document]:
     return [
         Document(
             page_content=f"{article.title}\n{text}",
-            metadata={"doc_id": article.doc_id, "title": article.title, "excerpt": text},
+            metadata={
+                "doc_id": article.doc_id,
+                "title": article.title,
+                "excerpt": text,
+                "source": SOURCE_BUILT_IN,
+            },
         )
         for text in splitter.split_text(article.content)
     ]
@@ -63,7 +75,8 @@ def _wanted_chunks() -> dict[str, Document]:
 
 
 def sync_knowledge_base() -> None:
-    """Add missing chunks and delete stale ones. A restart with unchanged docs embeds nothing."""
+    """Add missing article chunks and delete stale ones. A restart with unchanged articles
+    embeds nothing. Uploaded documents are never touched."""
     store = get_vectorstore()
     wanted = _wanted_chunks()
 
@@ -71,9 +84,13 @@ def sync_knowledge_base() -> None:
     offset = None
     while True:
         points, offset = store.client.scroll(
-            store.collection_name, limit=256, offset=offset, with_payload=False
+            store.collection_name, limit=256, offset=offset, with_payload=["metadata.source"]
         )
-        stored.update(str(p.id) for p in points)
+        stored.update(
+            str(p.id)
+            for p in points
+            if ((p.payload or {}).get("metadata") or {}).get("source") != SOURCE_UPLOAD
+        )
         if offset is None:
             break
 

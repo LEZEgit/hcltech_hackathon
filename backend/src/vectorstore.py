@@ -5,7 +5,7 @@ from functools import lru_cache
 from langchain_core.embeddings import DeterministicFakeEmbedding, Embeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams
+from qdrant_client.models import Distance, PayloadSchemaType, VectorParams
 
 from src.config import get_settings
 
@@ -58,4 +58,8 @@ def get_vectorstore() -> QdrantVectorStore:
             f"but {s.embedding_model} produces {size}. Set KB_COLLECTION to a new name "
             f"(the app creates it) or delete the old collection."
         )
+    if s.qdrant_url:
+        # Qdrant Cloud refuses to filter on fields without an index. Repeating this is harmless.
+        for field in ("metadata.source", "metadata.doc_id"):
+            client.create_payload_index(s.kb_collection, field, PayloadSchemaType.KEYWORD)
     return QdrantVectorStore(client=client, collection_name=s.kb_collection, embedding=embeddings)
