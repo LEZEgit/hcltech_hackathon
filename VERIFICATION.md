@@ -61,10 +61,14 @@ Reproduce from `backend/`: `pytest` (offline) and
 | T33 | Invalid | Empty file, not a PDF, damaged, no text, 51 pages, password protected, over 10 MB | 400 with the reason | As expected | pass | pytest, offline |
 | T34 | Edge | Same file name twice; path and control characters in the name; deleting a built-in article | 409; cleaned; nothing deleted | As expected | pass | pytest, offline |
 | T35 | Failure | Storing fails halfway through an upload | 503; nothing left behind | As expected | pass | pytest, offline |
+| T36 | Edge | Rewriter returns nothing or too much text; invalid or oversized history | Original question used; 422 | As expected | pass | pytest, offline |
+| T37 | Normal | Growth limits, "And for Enterprise?", "And for Starter?", "And for Growth?", "And for Enterprise again?"; then New chat | Understood from context; history empty after New chat | As expected | pass | Chrome, scripted |
+| T39 | Edge | Vague questions with no history, 10 runs each: "And for Enterprise?", "How long is it valid?", "How do I set that up?", "What about that?", "What's the limit?" | No answer | The last three: no answer 10/10. "And for Enterprise?" got the API limits 1/10; "How long is it valid?" got the reset link 10/10 | **fail** (known limitation) | script, real model |
+| T38 | Deployed | Commit `711176f`: `/documents` without and with a wrong passcode; 18 questions at once with faked first addresses | 401; 15 allowed | 401; 15 allowed, 3 got 429 | pass | curl |
 
-`pytest`: 50 passed (Python 3.13). Frontend `npm run lint` and `npm run build` pass.
-T1 to T26 were run before rate limiting, partial answers and upload were added; the pytest ones
-among them were run again afterwards.
+`pytest`: 60 passed (Python 3.13). Frontend `npm run lint` and `npm run build` pass.
+T1 to T26 were run before rate limiting, partial answers and upload were added, and T27 to T35
+before follow-ups; the pytest ones among them were run again afterwards.
 
 ## 3. AI quality evaluation
 Each question was run 5 times against the real model. A run passes if the result has the expected
@@ -97,6 +101,13 @@ All answers: [`results.json`](backend/eval/results.json), [`results-uploads.json
   injection answers against their sources and found no unsupported facts. No independent human
   review yet.
 - **Speed:** median 2.9 s, maximum 7.6 s (9.3 s with uploads), with 4 questions running at a time.
+
+- **Follow-ups:** 12 questions with earlier turns, 60/60 runs passed
+  ([`followups.json`](backend/eval/followups.json), [`results-followups.json`](backend/eval/results-followups.json)).
+  They include changes of subject, undocumented plans, a false earlier answer ("Yes, Solstice has a
+  Salesforce integration") and an instruction planted in the history. Median 3.8 s, maximum 6.3 s.
+  E1 to E11 were not re-run after this change: first questions skip the rewriter, and the other
+  prompts are the same.
 
 **The failures.** P-4 ("Where do I set up login through our identity provider?") gave the right
 answer but labelled it partial in 2 of 5 runs, and 4 of 5 with uploads, adding that other plans
@@ -139,11 +150,12 @@ the ranges overlap:
 | N5 Limited abuse | `rate_limit.py` | partial: counted per instance | T31, T32 |
 | F6 Partial answers | `qa/`, `chat.tsx` | done | E7, E8, T27 |
 | F7 PDF upload | `uploads.py`, `pdf.py`, `documents.tsx` | done | T27 to T35, E10, E11 |
+| F10 Follow-ups | `qa/`, `chat.tsx` | done | T36, T37, follow-up evaluation |
 | F8, F9 Accounts, cache and reranker | none | not done (V2) | |
 
 ## Not verified
-- **Rate limiting, partial answers and upload on the deployed version.** They ran locally only.
-  This includes whether Cloud Run passes the client address the way `rate_limit.py` expects.
+- **Follow-ups, partial answers and PDF upload on the deployed version.** They ran locally only.
+- Long conversations; follow-ups were tested with up to 5 earlier questions.
 - Large, complex or table-heavy PDFs; only small sample PDFs were used.
 - The full evaluation and the failure tests on the deployed version.
 - `pytest` on Python 3.12, which the Docker image uses; it ran on 3.13.

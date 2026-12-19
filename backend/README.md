@@ -12,8 +12,8 @@ src/
   rate_limit.py        calls per minute, per client and in total
   routes/ask.py        POST /ask and /ask/stream
   routes/documents.py  upload, list, read and delete PDFs (admin)
-  qa/pipeline.py       retrieve -> judge -> generate, or abstain
-  qa/llm.py            prompts, output schemas, the two model calls
+  qa/pipeline.py       (rewrite) -> retrieve -> judge -> generate, or abstain
+  qa/llm.py            prompts, output schemas, the model calls
   knowledge_base.py    load, chunk and sync the built-in articles
   uploads.py           store, list and delete uploaded documents
   pdf.py               PDF to text, with limits
@@ -25,7 +25,7 @@ scripts/check_connections.py   checks the Qdrant settings
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/health` | Liveness, and whether the docs are loaded (no API key needed) |
-| POST | `/ask` | `{"question"}` -> `{"status", "answer", "not_covered", "citations"}` |
+| POST | `/ask` | `{"question", "history"?}` -> `{"status", "answer", "not_covered", "citations", "interpreted_as"}` |
 | POST | `/ask/stream` | Same input; one JSON event per line: `stage`, `delta`, then `done` or `error` |
 | GET, POST | `/documents` | List documents; upload a PDF (form field `file`). Needs `X-Admin-Passcode` |
 | GET, DELETE | `/documents/{doc_id}` | Read the extracted text; delete. Needs `X-Admin-Passcode` |

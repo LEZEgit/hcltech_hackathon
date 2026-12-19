@@ -7,7 +7,13 @@ from src.qa import pipeline
 from src.qa.llm import Draft, Verdict
 
 YES = Verdict(coverage="full", not_covered="", passage_ids=["P1"])
-NO_ANSWER = {"status": "no_answer", "answer": "I don't have an answer for that.", "not_covered": "", "citations": []}
+NO_ANSWER = {
+    "status": "no_answer",
+    "answer": "I don't have an answer for that.",
+    "not_covered": "",
+    "citations": [],
+    "interpreted_as": "",
+}
 
 
 def ask(client, question="How do I reset my password?", **kwargs):

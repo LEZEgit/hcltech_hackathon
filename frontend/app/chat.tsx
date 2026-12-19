@@ -1,11 +1,13 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { askQuestion, Citation, StageName } from "./api";
+import { askQuestion, Citation, HistoryTurn, StageName } from "./api";
 import styles from "./chat.module.css";
 
 const MIN_LENGTH = 3; // same limits as the backend
 const MAX_LENGTH = 500;
+const MAX_HISTORY = 3;
+const MAX_HISTORY_ANSWER = 2000;
 const EXAMPLES = [
   "How do I reset my password?",
   "What's the maximum number of rows I can export to CSV?",
@@ -13,6 +15,7 @@ const EXAMPLES = [
   "How do I set up single sign-on?",
 ];
 const STAGE_TEXT: Record<StageName, string> = {
+  understanding: "Reading the conversation…",
   searching: "Searching the documentation…",
   checking: "Checking whether the docs answer this…",
   writing: "Writing the answer…",
@@ -24,10 +27,23 @@ type Turn = {
   state: StageName | "answered" | "partial" | "no_answer" | "error" | "stopped";
   text: string;
   notCovered: string;
+  interpretedAs: string;
   citations: Citation[];
 };
 
 const isPending = (turn?: Turn) => turn !== undefined && turn.state in STAGE_TEXT;
+
+/** The last few finished exchanges, so the backend can work out what a follow-up refers to. */
+function recentHistory(turns: Turn[]): HistoryTurn[] {
+  return turns
+    .filter((t) => ["answered", "partial", "no_answer"].includes(t.state))
+    .slice(-MAX_HISTORY)
+    .map((t) => ({
+      // The full form, so "and for X?" after "and for Y?" still has its topic.
+      question: t.interpretedAs || t.question,
+      answer: t.text.slice(0, MAX_HISTORY_ANSWER),
+    }));
+}
 
 /** The conversation. Remount it (with a new key) to start a new chat. */
 export default function Chat() {
@@ -65,12 +81,12 @@ export default function Chat() {
     const controller = new AbortController();
     abort.current = controller;
     followRef.current = true;
-    setTurns((all) => [...all, { id, question, state: "searching", text: "", notCovered: "", citations: [] }]);
+    setTurns((all) => [...all, { id, question, state: "searching", text: "", notCovered: "", interpretedAs: "", citations: [] }]);
     setInput("");
     inputRef.current?.focus();
 
     try {
-      const result = await askQuestion(question, controller.signal, {
+      const result = await askQuestion(question, recentHistory(turns), controller.signal, {
         onStage: (state) => update(() => ({ state })),
         onDelta: (delta) => update((t) => ({ text: t.text + delta })),
       });
@@ -78,6 +94,7 @@ export default function Chat() {
         state: result.status,
         text: result.answer,
         notCovered: result.not_covered,
+        interpretedAs: result.interpreted_as,
         citations: result.citations,
       }));
     } catch (err) {
@@ -154,14 +171,14 @@ export default function Chat() {
             </button>
           )}
         </form>
-        <p>Each question is answered on its own, so include the full details every time.</p>
+        <p>Answers come only from the documentation. Follow-ups use your last {MAX_HISTORY} questions.</p>
       </footer>
     </>
   );
 }
 
 function Reply({ turn }: { turn: Turn }) {
-  const { state, text, notCovered, citations } = turn;
+  const { state, text, notCovered, interpretedAs, citations } = turn;
 
   if (isPending(turn) && !text) {
     return (
@@ -179,6 +196,7 @@ function Reply({ turn }: { turn: Turn }) {
   }
   return (
     <div className={styles.reply} aria-live="polite" aria-busy={isPending(turn)}>
+      {interpretedAs && <p className={styles.note}>Understood as: {interpretedAs}</p>}
       {text && <p className={isPending(turn) ? styles.streaming : undefined}>{text}</p>}
       {state === "stopped" && (
         <p className={styles.note}>{text ? "Stopped. This answer is incomplete." : "Stopped."}</p>

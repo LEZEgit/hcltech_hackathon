@@ -36,7 +36,7 @@ This is the MVP as built. [`ARCHITECTURE.png`](ARCHITECTURE.png) shows the longe
 The system follows a Retrieval-Augmented Generation (RAG) approach:
 
 1. Chunk the documentation, generate embeddings and store them in Qdrant with source information.
-2. Accept a natural-language question through the frontend and embed it for semantic retrieval.
+2. Accept a natural-language question through the frontend (a follow-up is first rewritten as a full question) and embed it for semantic retrieval.
 3. Retrieve relevant candidate chunks from Qdrant.
 4. Use a Judge LLM to assess and filter the retrieved evidence for relevance and determine whether it collectively supports an answer.
 5. If the evidence answers none of the question, return the abstention message without invoking the Generation LLM.
@@ -65,6 +65,7 @@ The Judge LLM serves as the MVP's relevance and evidence-sufficiency gate. A ded
 - **RAG for six articles:** All six would fit in one prompt today. Retrieval is chosen because the client expects to add documentation; the cost is a vector database to run.
 - **Streaming without weakening the gate:** Answers appear word by word, but the model must name its sources first, and the backend checks them before sending any text.
 - **Uploaded PDFs are untrusted:** A PDF can hide instructions to the model. Upload needs the passcode, the admin sees the extracted text including invisible text, and the models have no tools. In 35 test runs with four injection attacks loaded, none was followed. False *facts* are not caught, so trust in whoever uploads still matters.
+- **Follow-ups without trusting the chat:** Earlier turns are used only to rewrite the question. They never count as evidence, so a wrong earlier answer can't support a new one.
 - **MVP-first scope:** Prioritize reliable retrieval, evidence assessment and grounded generation before adding operational and optimization features.
 
 ## 7. Evaluation
@@ -77,6 +78,7 @@ We extended these to 37 questions, adding paraphrases, near-misses (same topic, 
 - Questions the docs don't answer: 85 of 85 runs abstained.
 - Questions the docs answer fully or partly: 98 of 100 runs correct. The 2 failures labelled a complete answer as partial.
 - With sample PDFs and injection attacks added (48 questions): 235 of 240 runs correct, and 100 of 100 abstained where they should.
+- Follow-up questions, including ones with a false earlier answer (12 questions): 60 of 60 runs correct.
 
 This is a small set that we wrote ourselves, so it is evidence, not a guarantee. Details, including prompt changes made along the way, are in [`VERIFICATION.md`](VERIFICATION.md); the detailed design is in [`DESIGN.md`](DESIGN.md).
 

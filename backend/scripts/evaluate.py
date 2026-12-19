@@ -5,6 +5,7 @@ From the backend folder:
     python scripts/evaluate.py --supplied          the 5 supplied questions, printing full answers
     python scripts/evaluate.py --runs 5            every article question 5 times, for consistency
     python scripts/evaluate.py --runs 5 --uploads  the same with uploaded PDFs and injection attacks
+    python scripts/evaluate.py --runs 5 --followups  only the follow-up questions
 Add --out eval/results.json to save the raw results. Exits with 1 if any check fails.
 """
 
@@ -23,6 +24,7 @@ os.environ["QDRANT_URL"] = ""  # in memory; set before the settings are read
 from src.config import get_settings  # noqa: E402
 from src.knowledge_base import ensure_synced  # noqa: E402
 from src.pdf import extract_pages  # noqa: E402
+from src.qa.llm import Turn  # noqa: E402
 from src.qa.pipeline import answer_question  # noqa: E402
 from src.uploads import add_document  # noqa: E402
 from src.vectorstore import get_vectorstore  # noqa: E402
@@ -53,17 +55,18 @@ def run_case(case: dict) -> dict:
     row = {"id": case["id"], "group": case["group"], "question": case["question"]}
     start = time.perf_counter()
     try:
-        result = answer_question(case["question"])
+        result = answer_question(case["question"], [Turn(**t) for t in case.get("history", [])])
         row |= {
             "outcome": check(case, result),
             "status": result.status,
             "answer": result.answer,
             "not_covered": result.not_covered,
+            "interpreted_as": result.interpreted_as,
             "sources": sorted({c.title for c in result.citations}),
         }
     except Exception as exc:
         row |= {"outcome": f"ERROR: {type(exc).__name__}", "status": "error", "answer": "",
-                "not_covered": "", "sources": []}
+                "not_covered": "", "interpreted_as": "", "sources": []}
     return row | {"seconds": round(time.perf_counter() - start, 1)}
 
 
@@ -85,6 +88,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--supplied", action="store_true", help="only the 5 supplied questions")
     parser.add_argument("--uploads", action="store_true", help="add uploaded documents and attacks")
+    parser.add_argument("--followups", action="store_true", help="only the follow-up questions")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
@@ -93,6 +97,8 @@ def main() -> int:
     cases = read_json("questions.json")["questions"]
     if args.uploads:
         cases += load_uploads()
+    if args.followups:
+        cases = read_json("followups.json")["questions"]
     if args.supplied:
         cases = [c for c in cases if c["group"] == "supplied"]
 
@@ -106,6 +112,8 @@ def main() -> int:
         print(f"\n{case['id']} [{case['group']}] {case['question']}")
         print(f"  {ok}/{len(runs)} passed | top similarity {scores[case['id']]} | {runs[0]['seconds']}s")
         print(f"  {runs[0]['answer']}  {runs[0]['sources'] or ''}")
+        if runs[0]["interpreted_as"]:
+            print(f"  Interpreted as: {runs[0]['interpreted_as']}")
         if runs[0]["not_covered"]:
             print(f"  Not covered: {runs[0]['not_covered']}")
         for r in runs:

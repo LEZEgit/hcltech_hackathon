@@ -137,6 +137,7 @@ Read this instead of exploring the whole repo.
 - New embedding model means new vector size: set a new `KB_COLLECTION` too.
 - Never point `KB_COLLECTION` at a collection holding other data (see `knowledge_base.py`).
 - Filtering Qdrant on a new payload field: add it to the index list in `vectorstore.py`.
+- Chat history may only reach the rewriter, never the judge or generator. The server stores none.
 - The role dropdown protects nothing. Every document endpoint must keep `require_admin`.
 - Endpoints and the pipeline are sync (`def`).
 - A service failure must stay a 503 (or an `error` event when streaming), never `no_answer`.

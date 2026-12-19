@@ -39,6 +39,7 @@ Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 | F5 | Show sources so answers can be checked | Should | `qa/pipeline.py`, `chat.tsx` |
 | F6 | Answer the covered part of a question and name the rest | Should | `qa/llm.py`, `qa/pipeline.py`, `chat.tsx` |
 | F7 | Admin uploads, inspects and deletes PDFs | Should | `routes/documents.py`, `uploads.py`, `pdf.py`, `documents.tsx` |
+| F10 | Understand follow-up questions | Should | `qa/llm.py` (rewriter), `qa/pipeline.py`, `chat.tsx` |
 | F8 | Individual accounts and roles | V2 | not built; one shared passcode |
 | F9 | Semantic cache, cross-encoder reranker | V2 | not built |
 
@@ -52,7 +53,7 @@ Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 | N5 | Limited cost if the public endpoint is abused | Limits per client and in total (`rate_limit.py`) |
 
 ## 8. MVP Scope
-F1 to F5 over the six supplied articles came first. F6 and F7 were added after those were
+F1 to F5 over the six supplied articles came first. F6, F7 and F10 were added after those were
 deployed and tested. The template's chat agent, Neon database, chat
 history and public document upload were removed: the agent could answer from general
 knowledge, and open upload let anyone change the knowledge base. Upload is back, but behind a passcode.
@@ -64,7 +65,7 @@ flowchart LR
     FE -- "POST /ask/stream" --> API["FastAPI<br/>(Cloud Run)"]
     API --> RL["rate limit"] --> P["qa/pipeline.py"]
     P -- "1. similar chunks" --> QD[(Qdrant Cloud)]
-    P -- "2. judge, 3. generate" --> OAI[(OpenAI)]
+    P -- "0. rewrite follow-up,<br/>2. judge, 3. generate" --> OAI[(OpenAI)]
     DOCS["data/docs.json"] -- "synced at startup" --> KB["knowledge_base.py"]
     KB --> QD
     KB -- "embeddings" --> OAI
@@ -78,7 +79,7 @@ flowchart LR
 |---|---|
 | `routes/ask.py` | HTTP: validate the question, report failures. `/ask/stream` for the page, `/ask` for a single JSON response |
 | `qa/pipeline.py` | The workflow and every decision to abstain |
-| `qa/llm.py` | Prompts, output schemas and the two model calls |
+| `qa/llm.py` | Prompts, output schemas and the model calls |
 | `knowledge_base.py` | Load, chunk and sync the built-in articles |
 | `routes/documents.py` | HTTP for document management |
 | `uploads.py`, `pdf.py` | Store and remove uploads; turn a PDF into text within limits |
@@ -101,7 +102,8 @@ with page numbers → Qdrant. If storing fails halfway, the chunks already store
 flowchart TD
     Q[Question] --> V{3 to 500 characters?}
     V -- no --> E422[422]
-    V -- yes --> R["Retrieve the 5 most similar chunks,<br/>labelled P1 to P5"]
+    V -- "yes, with history" --> W["Rewriter: make the follow-up<br/>a full question"] --> R
+    V -- "yes, first question" --> R["Retrieve the 5 most similar chunks,<br/>labelled P1 to P5"]
     R --> J{"Judge: all, part or none<br/>covered, by which passages?"}
     J -- "none, or no valid label" --> N["I don't have an answer for that"]
     J -- "all or part" --> G["Generator sees only the approved<br/>passages and writes its citations first"]
@@ -111,8 +113,14 @@ flowchart TD
     R & J & G -. "service fails" .-> E503["temporarily unavailable<br/>(503, or an error event when streaming)"]
 ```
 
-**Streaming.** `/ask/stream` sends one JSON event per line: `stage` (searching, checking,
-writing), `delta` (text), then `done` with the full result, or `error`. If the stream ends
+**Follow-ups.** The browser sends the last 3 exchanges with each question, and the server stores
+none. One model call turns "And for Enterprise?" into "What are the API rate limits for the
+Enterprise plan?", and the page shows this as "Understood as". The history goes no further: the
+judge and generator see only the full question, so an earlier answer, real or faked, is never
+evidence.
+
+**Streaming.** `/ask/stream` sends one JSON event per line: `stage` (understanding, searching,
+checking, writing), `delta` (text), then `done` with the full result, or `error`. If the stream ends
 without `done`, the page replaces the partial text with an error, because half an answer
 without sources could mislead. `/ask` runs the same pipeline and returns only the result.
 
@@ -120,6 +128,7 @@ without sources could mislead. `/ask` runs the same pipeline and returns only th
 | Step | AI? | Why |
 |---|---|---|
 | Retrieval | Embeddings | "My colleague needs access" must find "Inviting Team Members" |
+| Follow-ups | LLM rewriter | Working out what "it" or "that plan" refers to needs language understanding |
 | Sufficiency | LLM judge | "Is this passage about exports?" and "does it say PDF works?" are different questions; similarity answers only the first |
 | Answer text | LLM | Short, direct answers that can combine articles (API + SSO → Enterprise) |
 | Validation, citation check, abstention message | No, plain code | Must be predictable |
@@ -133,7 +142,7 @@ when to abstain (section 13).
 | Backend | FastAPI (Python) | Built-in validation; good LLM libraries |
 | Workflow | Plain functions in a fixed order | Every question takes the same path, so an agent would add risk for no gain |
 | Model access | LangChain `init_chat_model`, structured output | Pydantic-validated output; model set by `LLM_MODEL` |
-| LLM | OpenAI `gpt-6-luna`, for both calls | Passed the evaluation. Replaced `gpt-5-mini`, which OpenAI has retired (404) |
+| LLM | OpenAI `gpt-6-luna`, for all calls | Passed the evaluation. Replaced `gpt-5-mini`, which OpenAI has retired (404) |
 | Embeddings | OpenAI `text-embedding-3-small` | Same key as the LLM; retrieval was good enough in the evaluation |
 | Vector DB | Qdrant Cloud | Managed; runs in memory for tests |
 | Hosting | Cloud Run (backend), Vercel (frontend) | HTTPS and deploy on push, no servers to run |
@@ -152,6 +161,10 @@ when to abstain (section 13).
 - **Streaming the answer as it is written, then checking citations:** the usual approach, but it
   could show text that then has to be withdrawn.
 - **Typing animation over a finished answer:** simpler, but it only adds delay.
+- **Giving the whole conversation to the judge and generator:** saves the rewriting call, but an
+  earlier answer could then be treated as a source.
+- **Storing conversations on the server:** needed only for history across devices or visits. It
+  would add a database and personal data to protect.
 - **Tool-using agent (template):** could skip the search or answer from general knowledge.
 - **Neon Postgres:** not needed. Uploads fit in Qdrant next to their vectors, and there are no
   accounts or chat history.
@@ -172,7 +185,8 @@ when to abstain (section 13).
 - **Streaming:** most of the wait is before the first word (about 3 to 4 s; the text then takes
   under 1 s), so the progress messages help more than the streamed text. It costs a second
   endpoint and a small event format.
-- **No conversation memory:** simpler and each answer is checkable, but no follow-ups.
+- **Follow-ups cost one more model call:** about 1 s more at the median. First questions are not
+  affected. A wrong rewrite would answer the wrong question, which is why it is shown.
 - **Articles in the repo:** versioned and reviewable, but an edit needs a deploy.
 - **Sync endpoints:** simple; each waiting question holds a thread.
 - **No LLM fallback:** during an OpenAI outage the app says so rather than showing raw
@@ -186,6 +200,7 @@ when to abstain (section 13).
 | **False facts in an upload** | Only passcode holders can upload; answers name the document and page | Review before publishing; record of who uploaded what |
 | Harmful or huge PDF | 10 MB, 50 pages, 200,000 characters; encrypted and damaged files rejected; file name cleaned; text only, nothing in the PDF is run | Parse in a separate process with time and memory limits |
 | Hallucination | Judge gate; answer must cite an approved passage; excerpts copied from our data | Automated groundedness check on samples |
+| Faked conversation history | Length limits; used only to rewrite the sender's own question, never as evidence | Same |
 | Untrusted model output | Pydantic schema; invented labels dropped; shown as plain text, never as HTML | Same |
 | Bad or huge input | 3 to 500 characters, otherwise 422 | Same |
 | Knowledge base tampering | `ADMIN_PASSCODE` checked by the backend on every document request; upload is off if it isn't set; guesses are rate limited; built-in articles can't be deleted | Individual accounts, audit log |
@@ -245,7 +260,9 @@ answer (which also shows gaps in the docs), and user feedback on answers.
 ## 19. Current Limitations
 - It sometimes labels a complete answer as partial, for example by noting that SSO isn't
   described for other plans.
-- The page looks like a chat but doesn't remember earlier questions.
+- Without earlier questions, a vague one such as "How long is it valid?" may be answered by guessing
+  the subject instead of abstaining. The answer names the subject it assumed.
+- Follow-ups use only the last 3 exchanges, and a page reload clears the conversation.
 - One shared admin passcode: no record of who changed what.
 - False statements in an uploaded PDF are repeated as answers.
 - No scanned PDFs; tables may come out garbled; a document is replaced by deleting it first.
@@ -257,6 +274,5 @@ answer (which also shows gaps in the docs), and user feedback on answers.
 In order of value:
 1. Individual accounts with roles and an audit log, before any real launch.
 2. Record unanswered questions (with consent), so Elena can see what the docs are missing.
-3. Follow-up questions that use the conversation.
-4. Keep the original PDFs, and support Word files and scans.
-5. Reranker and semantic cache, once size or traffic justifies them.
+3. Keep the original PDFs, and support Word files and scans.
+4. Reranker and semantic cache, once size or traffic justifies them.

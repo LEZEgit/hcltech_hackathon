@@ -13,6 +13,8 @@ from src.vectorstore import get_vectorstore
 
 log = logging.getLogger(__name__)
 
+MAX_QUESTION = 500  # characters
+
 NO_ANSWER = "I don't have an answer for that."
 
 
@@ -28,11 +30,12 @@ class Answer(BaseModel):
     answer: str
     not_covered: str = ""  # for "partial": the part of the question the docs don't answer
     citations: list[Citation] = []
+    interpreted_as: str = ""  # for a follow-up: the full question that was answered
 
 
 class Stage(BaseModel):
     type: Literal["stage"] = "stage"
-    stage: Literal["searching", "checking", "writing"]
+    stage: Literal["understanding", "searching", "checking", "writing"]
 
 
 class Delta(BaseModel):
@@ -67,7 +70,31 @@ def _abstain(stage: str) -> Done:
     return Done(result=Answer(status="no_answer", answer=NO_ANSWER))
 
 
-def answer_events(question: str) -> Iterator[Stage | Delta | Done]:
+def _stand_alone(question: str, history: list[llm.Turn]) -> str:
+    rewritten = llm.rewrite_question(question, history).strip()
+    return rewritten if 0 < len(rewritten) <= MAX_QUESTION else question
+
+
+def answer_events(
+    question: str, history: list[llm.Turn] | None = None
+) -> Iterator[Stage | Delta | Done]:
+    """Answers a question, using earlier turns only to work out what it refers to.
+
+    The history never reaches the judge or the generator. It comes from the browser and could be
+    faked, and an earlier answer is not evidence."""
+    if not history:
+        yield from _answer(question)
+        return
+
+    yield Stage(stage="understanding")
+    full_question = _stand_alone(question, history)
+    for event in _answer(full_question):
+        if isinstance(event, Done) and full_question != question:
+            event.result.interpreted_as = full_question
+        yield event
+
+
+def _answer(question: str) -> Iterator[Stage | Delta | Done]:
     """Runs the workflow, reporting progress. No answer text is sent until the judge has
     approved the evidence and the generator has cited an approved passage.
 
@@ -119,7 +146,7 @@ def answer_events(question: str) -> Iterator[Stage | Delta | Done]:
     )
 
 
-def answer_question(question: str) -> Answer:
+def answer_question(question: str, history: list[llm.Turn] | None = None) -> Answer:
     """The same workflow without streaming: only the final result."""
-    *_, done = answer_events(question)
+    *_, done = answer_events(question, history)
     return done.result

@@ -14,8 +14,10 @@ export type Answer = {
   answer: string;
   not_covered: string;
   citations: Citation[];
+  interpreted_as: string; // for a follow-up: the full question that was answered
 };
-export type StageName = "searching" | "checking" | "writing";
+export type HistoryTurn = { question: string; answer: string };
+export type StageName = "understanding" | "searching" | "checking" | "writing";
 
 type StreamEvent =
   | { type: "stage"; stage: StageName }
@@ -37,6 +39,7 @@ async function errorDetail(res: Response, fallback: string): Promise<string> {
  */
 export async function askQuestion(
   question: string,
+  history: HistoryTurn[],
   signal: AbortSignal,
   { onStage, onDelta }: Handlers
 ): Promise<Answer> {
@@ -48,7 +51,7 @@ export async function askQuestion(
     res = await fetch(`${API_URL}/ask/stream`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, history }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
     });
   } catch {

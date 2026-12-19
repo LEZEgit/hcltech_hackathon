@@ -14,7 +14,7 @@ with the source shown. If the docs don't cover it, the assistant says
 ## How it works
 1. The six built-in articles are split into chunks and stored in Qdrant when the backend starts.
    A knowledge base admin can add PDFs from the page.
-2. A question retrieves the five most similar chunks.
+2. A follow-up question is first rewritten so that it makes sense on its own. The question retrieves the five most similar chunks.
 3. A **judge** model decides whether they answer all, part or none of the question. If none, the
    assistant abstains.
 4. A **generator** model writes the answer from the approved chunks only.
@@ -58,14 +58,16 @@ From `backend/`, with the virtual environment active:
 python scripts/evaluate.py --supplied    # the 5 supplied questions, with answers
 python scripts/evaluate.py --runs 5      # all 37 article questions, 5 times each
 python scripts/evaluate.py --runs 5 --uploads   # plus uploaded PDFs and injection attacks
+python scripts/evaluate.py --runs 5 --followups # follow-up questions
 pytest                                   # offline tests, no keys needed
 ```
 
 ## How to use the system
 Open the web page, type a question (3 to 500 characters) and press **Enter**, or click an
 example. Shift+Enter adds a line. The page shows what it is doing, then writes the answer out;
-the square button stops it, and **New chat** clears the page. Open a source to see the passage
-the answer came from. Each question is answered on its own, without the earlier ones.
+the square button stops it. Open a source to see the passage
+the answer came from. You can ask follow-ups such as "And for Enterprise?": the page shows how it
+understood them, using your last 3 questions. **New chat** or a reload clears the conversation.
 
 **To manage documents,** choose **Knowledge Base Admin** at the top right and enter the passcode
 (`ADMIN_PASSCODE`). In **Upload Documents** you can add a PDF (text, not scans; up to 10 MB and 50
@@ -87,7 +89,9 @@ Or call the API:
 curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" \
   -d '{"question": "How long is a password reset link valid?"}'
 ```
-It returns `status` (`answered`, `partial` or `no_answer`), `answer`, `not_covered` and `citations`. `POST /ask/stream`
+It returns `status` (`answered`, `partial` or `no_answer`), `answer`, `not_covered`,
+`citations` and `interpreted_as`. For a follow-up, also send `history`: up to 3 earlier
+`{"question", "answer"}` pairs. `POST /ask/stream`
 takes the same input and streams the answer as one JSON event per line.
 
 **To change the built-in articles,** edit `backend/data/docs.json` and restart or redeploy. Only
@@ -122,10 +126,11 @@ A push to `main` deploys both parts. Setup steps are in [`backend/README.md`](ba
 
 ## Known limitations
 - It is cautious: it sometimes labels a complete answer as partial.
-- No follow-up questions and no user accounts. All admins share one passcode.
+- A vague question with no context may be answered by guessing what it refers to.
+- Follow-ups use only the last 3 questions. No user accounts: all admins share one passcode.
 - A false statement in an uploaded PDF is repeated as an answer. The assistant is tested against
   hidden instructions, but not immune to them.
 - Scanned PDFs aren't supported, tables may come out garbled, and the original file isn't kept.
 - Rate limits are counted per backend instance. The public endpoint spends OpenAI credit, so also
   set a spending cap.
-- The evaluation is small (48 questions, written by us) and English only.
+- The evaluation is small (60 questions, written by us) and English only.
