@@ -1,6 +1,7 @@
-# System Design Document
+# Detailed Design (reference)
 
-Detailed design. The short version is [`SOLUTION_DESIGN.md`](SOLUTION_DESIGN.md).
+**Start with [`SOLUTION_DESIGN.md`](../SOLUTION_DESIGN.md)**, the design document for this submission. This file is
+optional: it adds the full requirements, data flow, security and failure handling behind it.
 
 ## 1. Problem Statement
 Solstice Learning's support team keeps answering questions that the documentation already
@@ -27,7 +28,7 @@ answer. An admin can add PDFs to the knowledge base. The
 page streams the answer, then shows the source passages, or "I don't have an answer for that."
 
 ## 5. Assumptions
-Kept in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
+Kept in [`ASSUMPTIONS.md`](../ASSUMPTIONS.md).
 
 ## 6. Functional Requirements
 | ID | Requirement | Priority | Component |
@@ -86,7 +87,7 @@ flowchart LR
 | `auth.py`, `rate_limit.py` | Passcode check; calls per minute |
 | `vectorstore.py` | Qdrant and embedding clients |
 
-[`ARCHITECTURE.png`](ARCHITECTURE.png) is the V2 vision, not what is built.
+[`ARCHITECTURE_V2.png`](ARCHITECTURE_V2.png) is the V2 vision, not what is built.
 
 ## 10. End-to-End Data Flow
 **Startup:** load `docs.json` → split into 11 chunks of up to 400 characters at sentence
@@ -241,7 +242,7 @@ Questions are sent to OpenAI, so users shouldn't type personal data.
 | Backend unreachable | Page says it couldn't reach the assistant |
 
 ## 17. Success Metrics and Evaluation
-Measured now (`backend/scripts/evaluate.py`, results in [`VERIFICATION.md`](VERIFICATION.md)):
+Measured now (`backend/scripts/evaluate.py`, results in [`VERIFICATION.md`](../VERIFICATION.md)):
 - Unsupported questions answered: target 0. The most important number.
 - Answerable questions answered correctly with the right source.
 

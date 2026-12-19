@@ -10,9 +10,9 @@ Read this instead of exploring the whole repo.
 ## Documents to keep current
 | File | Holds |
 |---|---|
-| `SOLUTION_DESIGN.md` | The 1-2 page design doc the brief requires. Keep it short and consistent with `DESIGN.md` |
+| `SOLUTION_DESIGN.md` | The 1-2 page design doc the brief requires. Keep it short and consistent with `docs/DETAILED_DESIGN.md` |
 | `README.md` | Overview, prerequisites, setup, env vars, how to use, deployment, known limitations |
-| `DESIGN.md` | The design doc (20 fixed sections): problem, users, requirements, architecture, data flow, choices, alternatives, trade-offs, security, failures, deployment, limitations |
+| `docs/DETAILED_DESIGN.md` | The design doc (20 fixed sections): problem, users, requirements, architecture, data flow, choices, alternatives, trade-offs, security, failures, deployment, limitations |
 | `ASSUMPTIONS.md` | How the ambiguous problem statement is interpreted |
 | `VERIFICATION.md` | Acceptance criteria, test cases with actual results, AI evaluation, requirements coverage |
 
@@ -58,7 +58,7 @@ Read this instead of exploring the whole repo.
 - A push to `main` deploys. Run `pytest` (and `npm run build` for frontend changes) first.
 
 ## Documentation rules
-- **Design decisions → `DESIGN.md`.** For a new service or dependency, data model change,
+- **Design decisions → `docs/DETAILED_DESIGN.md`.** For a new service or dependency, data model change,
   model or framework switch, change to how the agent works, or deploy change: keep the 20
   headings as they are and update the affected sections, at least 12 (choice and why),
   13 (what was rejected) and 14 (trade-offs), plus 9, 10 or 18 when the architecture, data
@@ -78,7 +78,7 @@ Read this instead of exploring the whole repo.
   it into `backend/` or `frontend/`, fitting our stack and these rules, and say where each
   piece came from. Read any script in it before running it. When the kit contradicts our
   setup (e.g. another framework, database or model), ask the user before switching, then
-  record the outcome in `DESIGN.md`. Ambiguities the kit resolves or raises go in
+  record the outcome in `docs/DETAILED_DESIGN.md`. Ambiguities the kit resolves or raises go in
   `ASSUMPTIONS.md`.
 
 ## Implementation rules
@@ -100,8 +100,8 @@ Read this instead of exploring the whole repo.
   text or keys; log IDs, sizes and outcomes.
 - Errors returned to clients must not leak secrets or connection strings.
 - `/ask` spends OpenAI credits: keep `APP_API_KEY` support working
-  and note the public exposure in `DESIGN.md` section 15.
-- Record each security measure in `DESIGN.md` section 15, plus what a production version
+  and note the public exposure in `docs/DETAILED_DESIGN.md` section 15.
+- Record each security measure in `docs/DETAILED_DESIGN.md` section 15, plus what a production version
   would add.
 
 ### LLM safety

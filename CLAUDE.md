@@ -33,7 +33,7 @@ not just discussed in chat.
 | Communication clarity | 5% | Clear, concise README and design doc; what problem, for whom, why this solution; decisions, trade-offs, assumptions and limitations; no unsupported claims or jargon |
 
 ## Deliverables
-- `DESIGN.md`: problem, audience, requirements, architecture, data flow, choices,
+- `docs/DETAILED_DESIGN.md`: problem, audience, requirements, architecture, data flow, choices,
   alternatives, trade-offs, assumptions, security, reliability, future improvements.
 - `README.md`: overview, prerequisites, setup, env vars, usage, deployment, known limitations.
 - Source code: clean and understandable.

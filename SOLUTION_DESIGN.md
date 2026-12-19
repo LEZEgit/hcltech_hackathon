@@ -43,7 +43,7 @@ The system follows a Retrieval-Augmented Generation (RAG) approach:
 4. If none, return the abstention message without calling the Generation LLM.
 5. Otherwise, the Generation LLM answers from the approved chunks only, with citations. If only part is covered, the page names the missing part.
 
-**Stack:** Next.js (Vercel), Python / FastAPI (Cloud Run), Qdrant, OpenAI `text-embedding-3-small` for embeddings and `gpt-6-luna` as judge and generator. [`ARCHITECTURE.png`](ARCHITECTURE.png) shows the longer-term (V2) vision, not what is built.
+**Stack:** Next.js (Vercel), Python / FastAPI (Cloud Run), Qdrant, OpenAI `text-embedding-3-small` for embeddings and `gpt-6-luna` as judge and generator. [`docs/ARCHITECTURE_V2.png`](docs/ARCHITECTURE_V2.png) shows the longer-term (V2) vision, not what is built.
 
 ## 5. Design Decisions and Trade-offs
 
@@ -66,7 +66,7 @@ Each question was run 5 times against the real model:
 | Those 37 plus questions on sample PDFs and 4 injection attacks (48) | 235 of 240 |
 | Follow-ups, some with a false earlier answer (12) | 60 of 60 |
 
-We wrote most of this small set ourselves and adjusted prompts and some expected results along the way, so it is evidence, not a guarantee. Details are in [`VERIFICATION.md`](VERIFICATION.md), and the full design is in [`DESIGN.md`](DESIGN.md).
+We wrote most of this small set ourselves and adjusted prompts and some expected results along the way, so it is evidence, not a guarantee. Details are in [`VERIFICATION.md`](VERIFICATION.md), and the full design is in [`docs/DETAILED_DESIGN.md`](docs/DETAILED_DESIGN.md).
 
 ## 7. Future Scope
 

@@ -7,12 +7,15 @@ with the source shown. If the docs don't cover it, the assistant says
 **Try it:** https://hcltech-hackathon-ebon.vercel.app (the first question after a quiet period is
 slower). Uploading documents needs a passcode.
 
-| Read | For |
+**Start with [`SOLUTION_DESIGN.md`](SOLUTION_DESIGN.md)**: the problem, approach and trade-offs in two pages.
+
+Supporting documents, if you want more detail:
+
+| Document | For |
 |---|---|
-| [`SOLUTION_DESIGN.md`](SOLUTION_DESIGN.md) | The problem, approach and trade-offs in brief |
-| [`DESIGN.md`](DESIGN.md) | Detailed design, security, failure handling |
 | [`VERIFICATION.md`](VERIFICATION.md) | What was tested, with results |
 | [`ASSUMPTIONS.md`](ASSUMPTIONS.md) | How we read the ambiguous parts of the brief |
+| [`docs/DETAILED_DESIGN.md`](docs/DETAILED_DESIGN.md) | Full requirements, data flow, security and failure handling |
 
 ## How it works
 1. The six built-in articles are split into chunks and stored in Qdrant when the backend starts.
