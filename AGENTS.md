@@ -10,6 +10,7 @@ Read this instead of exploring the whole repo.
 ## Documents to keep current
 | File | Holds |
 |---|---|
+| `SOLUTION_DESIGN.md` | The 1-2 page design doc the brief requires. Keep it short and consistent with `DESIGN.md` |
 | `README.md` | Overview, prerequisites, setup, env vars, how to use, deployment, known limitations |
 | `DESIGN.md` | The design doc (20 fixed sections): problem, users, requirements, architecture, data flow, choices, alternatives, trade-offs, security, failures, deployment, limitations |
 | `ASSUMPTIONS.md` | How the ambiguous problem statement is interpreted |
@@ -17,25 +18,26 @@ Read this instead of exploring the whole repo.
 
 ## Layout
 - `backend/`: FastAPI, Python 3.12 (Docker) / 3.13 (local venv at `backend/.venv`)
-  - `src/main.py`: app, CORS, startup: `init_db()`, `get_vectorstore()`, `open_checkpointer()`
+  - `data/docs.json`: the articles, copied from the starter kit. The only knowledge source.
+  - `src/main.py`: app, CORS, `/health`; syncs the articles at startup, but starts even if that fails
   - `src/config.py`: all settings from env / `.env` (pydantic-settings). `load_dotenv()` also exports
-    `.env` to `os.environ` so provider SDKs find `OPENAI_API_KEY` etc.
-  - `src/db.py`: SQLAlchemy. Neon Postgres via psycopg 3, SQLite if `DATABASE_URL` is empty.
-    Tables are made by `create_all` at startup. No migrations: it never alters existing tables.
-  - `src/vectorstore.py`: Qdrant (in-memory if `QDRANT_URL` is empty), embeddings via LangChain
-    `init_embeddings`. Creates the collection if missing; raises if its vector size doesn't match
-    the embedding model; creates payload indexes (Qdrant Cloud can't filter unindexed fields).
-  - `src/agents/chat.py`: LangChain `create_agent` with `TOOLS` (`search_documents`). Chat
-    history via LangGraph `PostgresSaver` (in-memory without Postgres), keyed by `thread_id`.
-  - `src/routes/`: `documents.py` (add, upload, list, search), `chat.py` (`/chat`, `/chat/stream`)
+    `.env` to `os.environ` so the OpenAI SDK finds `OPENAI_API_KEY`.
+  - `src/knowledge_base.py`: chunks the articles and syncs them to Qdrant. Chunk IDs come from the
+    content. It **deletes** anything else in `KB_COLLECTION`.
+  - `src/vectorstore.py`: Qdrant (in-memory if `QDRANT_URL` is empty) and embeddings. Creates the
+    collection if missing; raises if its vector size doesn't match the embedding model.
+  - `src/qa/pipeline.py`: retrieve, judge, generate or abstain. `src/qa/llm.py`: prompts and model calls.
+  - `src/routes/ask.py`: `POST /ask`
   - `src/auth.py`: optional `X-API-Key` check, active only if `APP_API_KEY` is set
-  - `tests/`: pytest, fully offline (in-memory SQLite and Qdrant, fake embeddings)
-  - `scripts/check_connections.py`: checks Neon and Qdrant from `.env`
+  - `tests/`: pytest, fully offline (in-memory Qdrant, fake embeddings, replaced LLM calls)
+  - `eval/`, `scripts/evaluate.py`: evaluation against the real models. Re-run after any change to
+    prompts, model, chunking or retrieval, and update `VERIFICATION.md`.
+  - `scripts/check_connections.py`: checks Qdrant from `.env`
   - `Dockerfile` listens on `$PORT` (Cloud Run) or 8000. `docker-compose.yml`, `Caddyfile`,
     `deploy/` are only for the alternative VM deploy.
-- `frontend/`: Next.js 16, app router. One page, `app/page.tsx`, calls the backend at
+- `frontend/`: Next.js 16, app router. One page, `app/page.tsx`; `app/api.ts` calls the backend at
   `NEXT_PUBLIC_API_URL`. Read `frontend/AGENTS.md` first: Next 16 differs from older versions.
-- `hackathon-starter-kit/`: the organisers' starter kit (code, data, docs). Gitignored, so it
+- `starter-kit/`: the organisers' starter kit (code, data, docs). Gitignored, so it
   is never committed, and search tools that respect `.gitignore` (ripgrep, Grep/Glob) skip
   it: list and read it by path. See "Starter kit" below.
 
@@ -47,7 +49,7 @@ Read this instead of exploring the whole repo.
 - Backend: Google Cloud Run (us-east4), built from `backend/Dockerfile` on every push to `main`.
   Its env vars are set in the Cloud Run console, not in the repo.
 - Frontend: Vercel, root directory `frontend`, env var `NEXT_PUBLIC_API_URL`.
-- Neon Postgres and Qdrant Cloud, both in AWS us-east-2. OpenAI: `gpt-5-mini` for chat and
+- Qdrant Cloud in AWS us-east-2. OpenAI: `gpt-6-luna` for the judge and generator, and
   `text-embedding-3-small` (1536 dimensions) for embeddings.
 - A push to `main` deploys. Run `pytest` (and `npm run build` for frontend changes) first.
 
@@ -67,7 +69,7 @@ Read this instead of exploring the whole repo.
 - **README.** Keep "How to use the system" current in the same change that alters what a
   user does (page, button, endpoint, input format, error). Add new env vars to
   `backend/.env.example` and the README. List known limitations honestly.
-- **Starter kit (`hackathon-starter-kit/`) is read-only reference.** Never edit, move or
+- **Starter kit (`starter-kit/`) is read-only reference.** Never edit, move or
   delete it. Read its README first, then take only what the prototype needs: copy or adapt
   it into `backend/` or `frontend/`, fitting our stack and these rules, and say where each
   piece came from. Read any script in it before running it. When the kit contradicts our
@@ -79,8 +81,8 @@ Read this instead of exploring the whole repo.
 
 ### Code quality
 - Core workflow working end to end first; extras only after it is deployed and verified.
-- Small modules with one job each: routes handle HTTP, `agents/` handles the LLM, `db.py`
-  and `vectorstore.py` handle storage. Don't put business logic in routes.
+- Small modules with one job each: routes handle HTTP, `qa/` handles the LLM workflow,
+  `knowledge_base.py` and `vectorstore.py` handle storage. Don't put business logic in routes.
 - Clear names, no duplicated logic, no dependency the code doesn't need.
 - Keep code simple enough for the user to explain line by line. Explain non-obvious code
   to them rather than adding cleverness.
@@ -93,7 +95,7 @@ Read this instead of exploring the whole repo.
 - Collect and store only the data the feature needs. Don't log message contents, document
   text or keys; log IDs, sizes and outcomes.
 - Errors returned to clients must not leak secrets or connection strings.
-- `/chat` and document endpoints spend OpenAI credits: keep `APP_API_KEY` support working
+- `/ask` spends OpenAI credits: keep `APP_API_KEY` support working
   and note the public exposure in `DESIGN.md` section 15.
 - Record each security measure in `DESIGN.md` section 15, plus what a production version
   would add.
@@ -109,10 +111,10 @@ Read this instead of exploring the whole repo.
 - Don't send data to the model that the task doesn't need.
 
 ### Reliability and operability
-- Every call to an external service (OpenAI, Neon, Qdrant) can fail, time out or be rate
+- Every call to an external service (OpenAI, Qdrant) can fail, time out or be rate
   limited: catch it, log it with `logging` (not `print`), and return a clear error or a
   fallback. Never let one failure crash the app.
-- In routes, turn errors into `HTTPException` (see `routes/chat.py`). An unhandled exception
+- In routes, turn errors into `HTTPException` (see `routes/ask.py`). An unhandled exception
   returns a 500 without CORS headers, which the browser reports only as "Failed to fetch".
 - Prefer a simple reliable path over a clever fragile one.
 
@@ -128,10 +130,7 @@ Read this instead of exploring the whole repo.
   "Not verified". Don't mark a requirement done without evidence.
 
 ## Repo specifics
-- New embedding model means new vector size: set a new `QDRANT_COLLECTION` too.
-- Filtering Qdrant on a new payload field: add the field to the index list in `vectorstore.py`.
-- Endpoints and the agent are sync (`def`). psycopg's async mode fails on Windows' default
-  event loop, so keep them sync unless you change the checkpointer.
-- New tools: add a `@tool` function to `TOOLS` in `agents/chat.py`.
-- Changing an existing table's columns: `create_all` won't alter it; drop or rename the
-  table in Neon.
+- New embedding model means new vector size: set a new `KB_COLLECTION` too.
+- Never point `KB_COLLECTION` at a collection holding other data (see `knowledge_base.py`).
+- Endpoints and the pipeline are sync (`def`).
+- A service failure must stay a 503, never `no_answer`.

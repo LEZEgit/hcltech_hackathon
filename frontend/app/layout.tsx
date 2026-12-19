@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Backend chat test",
-  description: "Checks that the frontend can reach the FastAPI backend",
+  title: "Solstice Help",
+  description: "Ask a question and get an answer from the Solstice Learning documentation",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

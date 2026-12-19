@@ -1,108 +1,124 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
+import { Answer, askQuestion } from "./api";
 import styles from "./page.module.css";
 
-// Set in .env.local; inlined into the browser bundle at build time.
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
-// Only if the backend sets APP_API_KEY. Anything NEXT_PUBLIC_ is visible to every visitor.
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY;
+const MAX_LENGTH = 500; // same limit as the backend
+const EXAMPLES = [
+  "How do I reset my password?",
+  "What's the maximum number of rows I can export to CSV?",
+  "When are invoices sent?",
+];
 
-type Message = { role: "user" | "assistant" | "error"; text: string };
-type Health = "checking" | "ok" | "down";
-
-function headers(): HeadersInit {
-  const h: Record<string, string> = { "Content-Type": "application/json" };
-  if (API_KEY) h["X-API-Key"] = API_KEY;
-  return h;
-}
+type Result = { kind: "answer"; data: Answer } | { kind: "error"; message: string };
+type Exchange = { id: number; question: string; result?: Result };
 
 export default function Home() {
-  const [health, setHealth] = useState<Health>("checking");
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [input, setInput] = useState("");
-  const [threadId, setThreadId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const loading = exchanges.length > 0 && !exchanges[0].result;
 
-  useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((r) => setHealth(r.ok ? "ok" : "down"))
-      .catch(() => setHealth("down"));
-  }, []);
+  async function ask(text: string) {
+    const question = text.trim();
+    if (question.length < 3 || loading) return;
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const message = input.trim();
-    if (!message || loading) return;
-
-    setMessages((m) => [...m, { role: "user", text: message }]);
+    const id = exchanges.length;
+    setExchanges((prev) => [{ id, question }, ...prev]);
     setInput("");
-    setLoading(true);
+
+    let result: Result;
     try {
-      const res = await fetch(`${API_URL}/chat`, {
-        method: "POST",
-        headers: headers(),
-        body: JSON.stringify(threadId ? { message, thread_id: threadId } : { message }),
-      });
-      if (!res.ok) {
-        const body = await res.text();
-        let detail = body;
-        try {
-          detail = JSON.parse(body).detail ?? body;
-        } catch {}
-        throw new Error(`HTTP ${res.status}: ${String(detail).slice(0, 400)}`);
-      }
-      const data: { thread_id: string; reply: string } = await res.json();
-      setThreadId(data.thread_id);
-      setMessages((m) => [...m, { role: "assistant", text: data.reply }]);
+      result = { kind: "answer", data: await askQuestion(question) };
     } catch (err) {
-      // A network or CORS failure shows up here as "Failed to fetch".
-      const text = err instanceof Error ? err.message : String(err);
-      setMessages((m) => [...m, { role: "error", text }]);
-    } finally {
-      setLoading(false);
+      result = { kind: "error", message: err instanceof Error ? err.message : String(err) };
     }
+    setExchanges((prev) => prev.map((e) => (e.id === id ? { ...e, result } : e)));
   }
 
-  function newChat() {
-    setMessages([]);
-    setThreadId(null);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    ask(input);
   }
 
   return (
     <main className={styles.main}>
-      <header className={styles.header}>
-        <h1>Backend chat test</h1>
-        <span className={`${styles.status} ${styles[health]}`}>
-          {API_URL} · {health === "checking" ? "checking…" : health === "ok" ? "connected" : "unreachable"}
-        </span>
+      <header>
+        <h1>Solstice Help</h1>
+        <p className={styles.muted}>
+          Ask a question about Solstice. Answers come only from our documentation, with the source
+          shown.
+        </p>
       </header>
 
-      <div className={styles.log}>
-        {messages.length === 0 && <p className={styles.empty}>Send a message to call POST /chat.</p>}
-        {messages.map((m, i) => (
-          <div key={i} className={`${styles.msg} ${styles[m.role]}`}>
-            {m.text}
-          </div>
-        ))}
-        {loading && <div className={`${styles.msg} ${styles.assistant}`}>Thinking…</div>}
-      </div>
-
-      <form className={styles.form} onSubmit={send}>
+      <form className={styles.form} onSubmit={submit}>
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Type a message"
+          placeholder="Type your question"
+          aria-label="Your question"
+          maxLength={MAX_LENGTH}
           autoFocus
         />
-        <button type="submit" disabled={loading || !input.trim()}>
-          Send
-        </button>
-        <button type="button" onClick={newChat} disabled={loading}>
-          New chat
+        <button type="submit" disabled={loading || input.trim().length < 3}>
+          Ask
         </button>
       </form>
-      {threadId && <p className={styles.thread}>thread_id: {threadId}</p>}
+
+      {exchanges.length === 0 && (
+        <div className={styles.examples}>
+          {EXAMPLES.map((q) => (
+            <button key={q} type="button" onClick={() => ask(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className={styles.list} aria-live="polite">
+        {exchanges.map((e) => (
+          <section key={e.id} className={styles.card}>
+            <h2>{e.question}</h2>
+            <ResultView result={e.result} />
+          </section>
+        ))}
+      </div>
+
+      {exchanges.length > 0 && (
+        <p className={styles.muted}>Each question is answered on its own, without the earlier ones.</p>
+      )}
     </main>
+  );
+}
+
+function ResultView({ result }: { result?: Result }) {
+  if (!result) return <p className={styles.muted}>Checking the documentation…</p>;
+  if (result.kind === "error") return <p className={styles.error}>{result.message}</p>;
+
+  const { status, answer, citations } = result.data;
+  if (status === "no_answer") {
+    return (
+      <>
+        <p>{answer}</p>
+        <p className={styles.muted}>
+          Our documentation doesn&apos;t fully cover this. Try rewording it, asking one thing at a
+          time, or contacting support.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className={styles.answer}>{answer}</p>
+      <div className={styles.sources}>
+        <h3>Sources</h3>
+        {citations.map((c, i) => (
+          <details key={i}>
+            <summary>{c.title}</summary>
+            <blockquote>{c.excerpt}</blockquote>
+          </details>
+        ))}
+      </div>
+    </>
   );
 }

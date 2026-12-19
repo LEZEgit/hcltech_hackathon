@@ -12,3 +12,4 @@ frontend/.env.local
 
 # hackathon starter kit: local reference only, never committed
 hackathon-starter-kit/
+starter-kit/

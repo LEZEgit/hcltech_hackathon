@@ -1,9 +1,11 @@
+"""Qdrant client, embeddings and the LangChain vector store on top of them."""
+
 from functools import lru_cache
 
 from langchain_core.embeddings import DeterministicFakeEmbedding, Embeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PayloadSchemaType, VectorParams
+from qdrant_client.models import Distance, VectorParams
 
 from src.config import get_settings
 
@@ -16,7 +18,9 @@ def get_embeddings() -> Embeddings:
     from langchain.embeddings import init_embeddings
 
     # e.g. "openai:text-embedding-3-small" (1536 dimensions)
-    return init_embeddings(s.embedding_model)
+    return init_embeddings(
+        s.embedding_model, timeout=s.request_timeout_seconds, max_retries=s.max_retries
+    )
 
 
 @lru_cache
@@ -24,7 +28,9 @@ def get_qdrant_client() -> QdrantClient:
     s = get_settings()
     if not s.qdrant_url:
         return QdrantClient(location=":memory:")
-    return QdrantClient(url=s.qdrant_url, api_key=s.qdrant_api_key)
+    return QdrantClient(
+        url=s.qdrant_url, api_key=s.qdrant_api_key, timeout=int(s.request_timeout_seconds)
+    )
 
 
 def _collection_size(client: QdrantClient, name: str) -> int | None:
@@ -41,20 +47,15 @@ def get_vectorstore() -> QdrantVectorStore:
     embeddings = get_embeddings()
     size = len(embeddings.embed_query("dimension probe"))
 
-    if not client.collection_exists(s.qdrant_collection):
+    if not client.collection_exists(s.kb_collection):
         client.create_collection(
-            s.qdrant_collection,
+            s.kb_collection,
             vectors_config=VectorParams(size=size, distance=Distance.COSINE),
         )
-    elif (existing := _collection_size(client, s.qdrant_collection)) != size:
+    elif (existing := _collection_size(client, s.kb_collection)) != size:
         raise RuntimeError(
-            f"Qdrant collection '{s.qdrant_collection}' stores {existing}-dimension vectors, "
-            f"but {s.embedding_model} produces {size}. Set QDRANT_COLLECTION to a new name "
+            f"Qdrant collection '{s.kb_collection}' stores {existing}-dimension vectors, "
+            f"but {s.embedding_model} produces {size}. Set KB_COLLECTION to a new name "
             f"(the app creates it) or delete the old collection."
         )
-
-    # Qdrant Cloud refuses to filter on unindexed fields, so index the ones we filter by.
-    # Creating an index that already exists is a no-op.
-    for field in ("metadata.document_id",):
-        client.create_payload_index(s.qdrant_collection, field, PayloadSchemaType.KEYWORD)
-    return QdrantVectorStore(client=client, collection_name=s.qdrant_collection, embedding=embeddings)
+    return QdrantVectorStore(client=client, collection_name=s.kb_collection, embedding=embeddings)

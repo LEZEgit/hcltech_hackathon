@@ -43,7 +43,7 @@ Respect any extra submission constraints in the case study.
 
 ## Working approach
 Before implementing:
-1. Analyse the problem statement (and `hackathon-starter-kit/`).
+1. Analyse the problem statement (and `starter-kit/`).
 2. Identify the users and their pain points.
 3. Extract and prioritise requirements.
 4. Decide where AI adds measurable value, and where it doesn't.

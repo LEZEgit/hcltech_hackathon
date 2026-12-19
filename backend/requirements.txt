@@ -1,25 +1,19 @@
-fastapi
-uvicorn[standard]
-pydantic-settings
-python-dotenv
-python-multipart
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
 
-# Postgres (Neon) - psycopg 3, required by the LangGraph checkpointer
-sqlalchemy
-psycopg[binary,pool]
+# Vector DB
+qdrant-client==1.15.1
 
-# Vector DB (embeddings come from OpenAI via langchain-openai)
-qdrant-client
-
-# LLM orchestration
-langchain
-langchain-openai
-langchain-anthropic
-langchain-qdrant
-langchain-text-splitters
-langgraph
-langgraph-checkpoint-postgres
+# Model and vector store clients
+langchain==1.7.0
+langchain-core==1.9.5
+langchain-openai==1.8.11
+langchain-qdrant==1.2.0
+langchain-text-splitters==1.2.0
 
 # dev
-pytest
-httpx
+pytest==9.2.0
+httpx==0.29.0
