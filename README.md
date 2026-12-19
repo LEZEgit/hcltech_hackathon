@@ -4,6 +4,9 @@ Ask a question in plain English and get an answer from Solstice Learning's docum
 with the source shown. If the docs don't cover it, the assistant says
 "I don't have an answer for that" instead of guessing.
 
+**Try it:** https://hcltech-hackathon-ebon.vercel.app (the first question after a quiet period is
+slower). Uploading documents needs a passcode.
+
 | Read | For |
 |---|---|
 | [`SOLUTION_DESIGN.md`](SOLUTION_DESIGN.md) | The problem, approach and trade-offs in brief |
@@ -34,7 +37,8 @@ optional: leave `QDRANT_URL` empty to use an in-memory store.
 
 Backend (http://localhost:8000/docs):
 ```powershell
-cd backend
+git clone https://github.com/LEZEgit/hcltech_hackathon.git
+cd hcltech_hackathon\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -61,6 +65,16 @@ python scripts/evaluate.py --runs 5 --uploads   # plus uploaded PDFs and injecti
 python scripts/evaluate.py --runs 5 --followups # follow-up questions
 pytest                                   # offline tests, no keys needed
 ```
+
+Answers from a fresh clone on 2026-12-19:
+
+| Question | Answer | Source |
+|---|---|---|
+| How do I reset my password? | Steps: 'Forgot password?', then the emailed reset link | Resetting Your Password |
+| How long do I have to use a password reset link before it expires? | Password reset links expire after 15 minutes. | Resetting Your Password |
+| What's the maximum number of rows I can export to CSV? | CSV exports are capped at 10,000 rows. | Exporting Reports to CSV |
+| What are the API rate limits for the Growth plan? | Growth plans are limited to 60 requests per minute per API key. (...) | API Rate Limits |
+| Can I connect Solstice to Salesforce? | I don't have an answer for that. | none |
 
 ## How to use the system
 Open the web page, type a question (3 to 500 characters) and press **Enter**, or click an

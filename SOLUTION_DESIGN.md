@@ -2,90 +2,74 @@
 
 ## 1. Problem Statement
 
-Solstice Learning's support team repeatedly receives questions whose answers already exist in company documentation. Users need a convenient way to ask plain-English questions without manually searching through articles. The system must prioritize grounded answers over guessing and explicitly acknowledge when the documentation does not provide sufficient information.
+Solstice Learning's support team repeatedly receives questions whose answers already exist in company documentation. Users need a convenient way to ask plain-English questions without manually searching through articles. The system must prioritize grounded answers over guessing and say so when the documentation does not cover something.
 
 ## 2. Requirements and MVP Scope
 
 - Provide a natural-language question-answering interface.
-- Retrieve relevant information from the company documentation and generate answers grounded in that information.
+- Retrieve relevant documentation and generate answers grounded in it.
 - Return “I don't have an answer for that” when the available evidence is insufficient.
-- Include source citations so users can verify answers and build trust in the system.
+- Cite sources so users can verify answers.
 
-The MVP focuses on the core question-answering workflow using the six supplied documentation articles. PDF upload by an admin was added once the core was working. User accounts and caching are outside the scope.
+The MVP covers this workflow for the six supplied articles. PDF upload by an admin, partial answers and follow-up questions were added once the core was working. Accounts and caching are out of scope.
 
 ## 3. Assumptions and Target Users
 
-- Company documentation is the authoritative knowledge source for the assistant.
-- The initial knowledge base consists of the supplied articles.
-- Following the client discussion about adding more documentation, the proposed application distinguishes two roles: **Knowledge Base Admin**, who can manage documents and ask questions, and **Regular User**, who can ask questions only. A shared passcode, checked by the backend, protects document management; individual accounts are deferred to V2.
+- **A wrong answer is worse than no answer**, so when in doubt the assistant abstains.
+- Company documentation is the only authoritative source, and is correct.
+- A documented limit can answer "no"; missing information cannot (Salesforce is "not covered").
+- The client will add more documents, as text-based PDFs.
+- There are two roles: **Regular User**, who asks questions, and **Knowledge Base Admin**, who also manages documents. A shared passcode protects document management.
+
+All assumptions, with their impact if wrong, are in [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
 
 ## 4. Overall Design
 
 ```mermaid
 flowchart LR
-    U[Admin] -->|question| FE[Next.js page] --> API[FastAPI]
-    API -->|embed + search| QD[(Qdrant)]
-    AD[Knowledge base admin] -->|PDF + passcode| API
+    U[User] -->|question| FE[Next.js page] --> API[FastAPI]
+    AD[Knowledge Base Admin] -->|PDF + passcode| FE
+    API -->|embed + search or store| QD[(Qdrant)]
     QD -->|top 5 chunks| J{Judge LLM: how much<br/>is covered?}
     J -->|none| N["I don't have an answer for that"]
     J -->|all or part, approved chunks only| G[Generation LLM] --> A["Answer + sources<br/>(+ what is not covered)"]
 ```
 
-This is the MVP as built. [`ARCHITECTURE.png`](ARCHITECTURE.png) shows the longer-term (V2) vision, including the semantic cache and reranker that are out of scope here (section 8).
-
 The system follows a Retrieval-Augmented Generation (RAG) approach:
 
-1. Chunk the documentation, generate embeddings and store them in Qdrant with source information.
-2. Accept a natural-language question through the frontend (a follow-up is first rewritten as a full question) and embed it for semantic retrieval.
-3. Retrieve relevant candidate chunks from Qdrant.
-4. Use a Judge LLM to assess and filter the retrieved evidence for relevance and determine whether it collectively supports an answer.
-5. If the evidence answers none of the question, return the abstention message without invoking the Generation LLM.
-6. Otherwise, pass the approved evidence to the Generation LLM to produce a grounded answer with source citations. If only part of the question is covered, the page names the missing part.
+1. Chunk the documentation, embed it and store it in Qdrant with its source.
+2. Accept a question (a follow-up is first rewritten as a full question) and retrieve the most similar chunks.
+3. A Judge LLM decides whether the chunks answer all, part or none of the question, and which ones count.
+4. If none, return the abstention message without calling the Generation LLM.
+5. Otherwise, the Generation LLM answers from the approved chunks only, with citations. If only part is covered, the page names the missing part.
 
-The Judge LLM serves as the MVP's relevance and evidence-sufficiency gate. A dedicated cross-encoder reranker is deferred to a future version.
+**Stack:** Next.js (Vercel), Python / FastAPI (Cloud Run), Qdrant, OpenAI `text-embedding-3-small` for embeddings and `gpt-6-luna` as judge and generator. [`ARCHITECTURE.png`](ARCHITECTURE.png) shows the longer-term (V2) vision, not what is built.
 
-## 5. Technology Stack
+## 5. Design Decisions and Trade-offs
 
-| Component | Technology |
+- **LLM versus extractive search:** An LLM gives short, readable answers and can combine documents, at the cost of latency, API spend and hallucination risk.
+- **A judge instead of a similarity threshold:** Relevance does not mean a passage answers the question. An unanswerable question ("Can I export reports to PDF?") scored 0.635 while an answerable one ("Our card payment failed…") scored 0.419, so no cut-off separates them. The judge adds a call and can itself be wrong.
+- **RAG for six articles:** All six would fit in one prompt today. Retrieval is for the documents the client expects to add.
+- **Streaming without weakening the gate:** The model must name its sources first, and the backend checks them before sending any text.
+- **Follow-ups without trusting the chat:** Earlier turns only help rewrite the question. They never count as evidence.
+- **Uploaded PDFs are untrusted:** A PDF can hide instructions to the model. Upload needs the passcode, the admin can view all extracted text, and the models have no tools. False *facts* in a PDF are not caught.
+
+## 6. Evaluation
+
+Each question was run 5 times against the real model:
+
+| Set | Correct runs |
 | --- | --- |
-| Frontend | Next.js |
-| Backend | Python / FastAPI |
-| Vector database | Qdrant |
-| Embeddings | OpenAI `text-embedding-3-small` |
-| Evidence assessment and filtering | OpenAI Judge LLM |
-| Answer generation | OpenAI Generation LLM |
+| The 5 supplied questions | 25 of 25 |
+| 37 article questions, including the supplied ones | 183 of 185 |
+| — of which not covered by the docs (must abstain) | 85 of 85 |
+| Those 37 plus questions on sample PDFs and 4 injection attacks (48) | 235 of 240 |
+| Follow-ups, some with a false earlier answer (12) | 60 of 60 |
 
-## 6. Design Decisions and Trade-offs
+We wrote most of this small set ourselves and adjusted prompts and some expected results along the way, so it is evidence, not a guarantee. Details are in [`VERIFICATION.md`](VERIFICATION.md), and the full design is in [`DESIGN.md`](DESIGN.md).
 
-- **LLM versus extractive search:** An LLM can synthesize information, combine evidence across documents and produce readable answers. This improves usability compared with returning raw excerpts, at the cost of additional latency, API expenditure and hallucination risk.
-- **Semantic retrieval:** Embeddings help retrieve passages even when the user's wording differs from the documentation.
-- **Judge LLM:** Relevance alone does not establish that a passage answers the question. A separate evidence assessment provides an explicit abstention gate, although the judge itself can make mistakes and adds latency and cost.
-- **Citations:** Source attribution improves transparency and enables users to verify the generated answer.
-- **No similarity threshold:** In our evaluation an unanswerable question ("Can I export reports to PDF?") scored 0.635 while an answerable one ("Our card payment failed…") scored 0.419. No cut-off separates them, which is why a judge decides.
-- **RAG for six articles:** All six would fit in one prompt today. Retrieval is chosen because the client expects to add documentation; the cost is a vector database to run.
-- **Streaming without weakening the gate:** Answers appear word by word, but the model must name its sources first, and the backend checks them before sending any text.
-- **Uploaded PDFs are untrusted:** A PDF can hide instructions to the model. Upload needs the passcode, the admin sees the extracted text including invisible text, and the models have no tools. In 35 test runs with four injection attacks loaded, none was followed. False *facts* are not caught, so trust in whoever uploads still matters.
-- **Follow-ups without trusting the chat:** Earlier turns are used only to rewrite the question. They never count as evidence, so a wrong earlier answer can't support a new one.
-- **MVP-first scope:** Prioritize reliable retrieval, evidence assessment and grounded generation before adding operational and optimization features.
+## 7. Future Scope
 
-## 7. Evaluation
-
-The five supplied example questions provide the initial evaluation inputs. The expected behavior is a correct, documentation-grounded answer with citations when evidence exists, and an explicit abstention when it does not.
-
-We extended these to 37 questions, adding paraphrases, near-misses (same topic, fact not documented), partly covered questions and prompt injection, and ran each 5 times against the real model:
-
-- Supplied questions: 25 of 25 runs correct.
-- Questions the docs don't answer: 85 of 85 runs abstained.
-- Questions the docs answer fully or partly: 98 of 100 runs correct. The 2 failures labelled a complete answer as partial.
-- With sample PDFs and injection attacks added (48 questions): 235 of 240 runs correct, and 100 of 100 abstained where they should.
-- Follow-up questions, including ones with a false earlier answer (12 questions): 60 of 60 runs correct.
-
-This is a small set that we wrote ourselves, so it is evidence, not a guarantee. Details, including prompt changes made along the way, are in [`VERIFICATION.md`](VERIFICATION.md); the detailed design is in [`DESIGN.md`](DESIGN.md).
-
-## 8. Future Scope
-
-- **Cross-encoder reranking:** Introduce a dedicated relevance-scoring stage before the Judge LLM.
-- **Semantic caching:** Reuse answers to frequently asked, semantically equivalent questions to reduce repeated LLM calls. Cache admission, replacement and invalidation policies remain to be decided.
-- **Accounts and RBAC:** Replace the shared passcode with individual logins and a record of who changed what.
-- **PII detection:** Prevent sensitive questions from entering the semantic cache.
-- **Human-in-the-loop (HITL):** Introduce human review to improve system reliability.
+- **More time:** individual accounts with roles and a record of changes; human review of uploads and sampled answers.
+- **More data:** real support questions, to evaluate on what admins actually ask and to show what the docs are missing.
+- **More budget or traffic:** a cross-encoder reranker before the judge as the documentation grows, and a semantic cache for repeated questions that never stores personal data.

@@ -65,6 +65,8 @@ Reproduce from `backend/`: `pytest` (offline) and
 | T37 | Normal | Growth limits, "And for Enterprise?", "And for Starter?", "And for Growth?", "And for Enterprise again?"; then New chat | Understood from context; history empty after New chat | As expected | pass | Chrome, scripted |
 | T39 | Edge | Vague questions with no history, 10 runs each: "And for Enterprise?", "How long is it valid?", "How do I set that up?", "What about that?", "What's the limit?" | No answer | The last three: no answer 10/10. "And for Enterprise?" got the API limits 1/10; "How long is it valid?" got the reset link 10/10 | **fail** (known limitation) | script, real model |
 | T38 | Deployed | Commit `711176f`: `/documents` without and with a wrong passcode; 18 questions at once with faked first addresses | 401; 15 allowed | 401; 15 allowed, 3 got 429 | pass | curl |
+| T40 | Deployed | Follow-up chain from T37 on Vercel (commit `7d80202`) | Understood from context | As expected | pass | Chrome, scripted |
+| T41 | Normal | Fresh clone set up by following the README (no Qdrant, only an OpenAI key) | Installs; tests pass; supplied questions answered | 60 tests passed; 5/5 questions, but the first four, sent together, took 14 to 15 s | pass | Windows, Python 3.13 |
 
 `pytest`: 60 passed (Python 3.13). Frontend `npm run lint` and `npm run build` pass.
 T1 to T26 were run before rate limiting, partial answers and upload were added, and T27 to T35
@@ -154,7 +156,7 @@ the ranges overlap:
 | F8, F9 Accounts, cache and reranker | none | not done (V2) | |
 
 ## Not verified
-- **Follow-ups, partial answers and PDF upload on the deployed version.** They ran locally only.
+- **PDF upload and partial answers on the deployed version.** They ran locally only.
 - Long conversations; follow-ups were tested with up to 5 earlier questions.
 - Large, complex or table-heavy PDFs; only small sample PDFs were used.
 - The full evaluation and the failure tests on the deployed version.
